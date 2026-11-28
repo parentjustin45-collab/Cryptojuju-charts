@@ -32,6 +32,7 @@ import {runThresholdPilot} from './level6-threshold-pilot.mjs';
 import {runConfluencePilot} from './level6-confluence-pilot.mjs';
 import {runValidationPilot} from './level6-validation-worker.mjs';
 import {runForemanObservation} from './level6-foreman.mjs';
+import {dryRunForemanAi,runForemanAi} from './level6-foreman-ai.mjs';
 
 const ROOT=fileURLToPath(new URL('../../../',import.meta.url));
 const RESEARCH_SOURCE_COMMIT=(()=>{
@@ -453,6 +454,10 @@ export async function main(){
         try{console.log('CJ_L6_FOREMAN '+JSON.stringify(await runForemanObservation(db)));}
         catch(e){console.error('CJ_L6_FOREMAN_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'FOREMAN_OBSERVATION_BLOCKED'));}
       }
+      if(process.env.CJ_L6_FOREMAN_AI_ENABLED==='1'&&r.completed.length===0&&new Date().getUTCMinutes()===9){
+        try{console.log('CJ_L6_FOREMAN_AI '+JSON.stringify(await runForemanAi(db)));}
+        catch(e){console.error('CJ_L6_FOREMAN_AI_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'FOREMAN_AI_BLOCKED'));}
+      }
       // Separate source, staggered between specialist slots; one busy gate.
       if(process.env.CJ_BINANCE_ARCHIVES_ENABLED==='1' && r.completed.length===0 && new Date().getUTCMinutes()%10===7){
         try{console.log('CJ_BINANCE_ARCHIVES '+JSON.stringify(await runBinanceBatch(db)));}
@@ -608,6 +613,12 @@ export async function main(){
     busy=true;
     try{console.log('CJ_L6_FOREMAN_BOOTSTRAP '+JSON.stringify(await runForemanObservation(db)));}
     catch(e){console.error('CJ_L6_FOREMAN_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'FOREMAN_OBSERVATION_BLOCKED'));}
+    finally{busy=false;}
+  }
+  if(process.env.CJ_L6_FOREMAN_AI_ENABLED==='1'&&!busy){
+    busy=true;
+    try{console.log('CJ_L6_FOREMAN_AI_DRY_RUN '+JSON.stringify(await dryRunForemanAi(db)));}
+    catch(e){console.error('CJ_L6_FOREMAN_AI_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'FOREMAN_AI_BLOCKED'));}
     finally{busy=false;}
   }
   const stop=async()=>{clearInterval(timer);http?.close();await db.end();};
