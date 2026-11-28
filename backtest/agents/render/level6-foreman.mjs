@@ -2,10 +2,11 @@
  * Read aggregate metadata, never signal results, keys, or change schedules.
  * CPU and memory use cgroup counters when available; missing metrics stay null. */
 import {readFile} from 'node:fs/promises';
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {storageState} from './storage-policy.mjs';
 import {configuration,MAX_DAILY_CALLS,RESERVE_MICRO_USD} from './llm-research.mjs';
 export const VERSION='CJ_L6_FOREMAN_SHADOW_V1';
+const instance=randomUUID();
 const MiB=1048576,sha=x=>createHash('sha256').update(x).digest('hex');
 const finite=x=>typeof x==='number'&&Number.isFinite(x);
 const need=(v,m)=>{if(!v)throw Error(m)};
@@ -14,7 +15,7 @@ const QUEUES=Object.freeze([
  {id:'binance_collection',table:'cj_binance_um_archive_queue',maxAttempts:5,flag:'CJ_BINANCE_ARCHIVES_ENABLED',bars:true,priority:65},
  {id:'older_history',table:'cj_older_history_windows',maxAttempts:5,flag:'CJ_OLDER_HISTORY_ENABLED',bars:true,priority:80},
  {id:'adaptive_research',table:'cj_adaptive_research',maxAttempts:3,flag:'CJ_ADAPTIVE_RESEARCH_ENABLED',bars:false,priority:55},
- {id:'individual_research',table:'cj_autonomous_experiments',maxAttempts:3,flag:'CJ_AUTONOMOUS_EXPERIMENT_ENABLED',bars:false,priority:50}
+ {id:'individual_research',table:'cj_autonomous_experiments',maxAttempts:3,flag:'CJ_AUTONOMOUS_EXPERIMENTS_ENABLED',bars:false,priority:50}
 ]);
 async function readText(p,reader){try{return (await reader(p,'utf8')).trim();}catch{return null;}}
 function number(raw){return typeof raw==='string'&&/^\d+$/.test(raw)&&Number.isSafeInteger(Number(raw))?Number(raw):null;}
@@ -26,13 +27,13 @@ export async function resourceSample(reader=readFile,now=Date.now()){
  const parts=(cpu??'').split(/\s+/),quota=number(parts[0]),period=number(parts[1]),oq=number(oldQuota),op=number(oldPeriod);
  const limit=number(max)??number(oldMax),usage=number(mem)??number(oldMem),v2=number(stat?.match(/(?:^|\n)usage_usec\s+(\d+)/)?.[1]);
  const old=number(oldCpu);
- return {sampleMs:now,rssBytes:process.memoryUsage().rss,memoryBytes:usage,memoryLimitBytes:limit&&limit<2**50?limit:null,cpuUsageMicros:v2??(old===null?null:old/1000),cpuQuotaCores:quota>0&&period>0?quota/period:oq>0&&op>0?oq/op:null,counterSource:v2!==null?'cgroup_v2':old!==null?'cgroup_v1':null};
+ return {instance,sampleMs:now,rssBytes:process.memoryUsage().rss,memoryBytes:usage,memoryLimitBytes:limit&&limit<2**50?limit:null,cpuUsageMicros:v2??(old===null?null:old/1000),cpuQuotaCores:quota>0&&period>0?quota/period:oq>0&&op>0?oq/op:null,counterSource:v2!==null?'cgroup_v2':old!==null?'cgroup_v1':null};
 }
 export function resourcePressure(sample,previous){
  const mem=finite(sample.memoryBytes)&&sample.memoryLimitBytes>0?sample.memoryBytes/sample.memoryLimitBytes:null;
  const elapsed=previous?sample.sampleMs-previous.sampleMs:0;
  const delta=previous&&finite(sample.cpuUsageMicros)&&finite(previous.cpuUsageMicros)?sample.cpuUsageMicros-previous.cpuUsageMicros:null;
- const cpu=elapsed>=1000&&elapsed<=3600000&&delta!==null&&delta>=0&&sample.counterSource===previous.counterSource&&sample.cpuQuotaCores>0&&sample.cpuQuotaCores===previous.cpuQuotaCores?delta/(elapsed*1000*sample.cpuQuotaCores):null;
+ const cpu=elapsed>=1000&&elapsed<=3600000&&delta!==null&&delta>=0&&sample.instance===previous.instance&&sample.counterSource===previous.counterSource&&sample.cpuQuotaCores>0&&sample.cpuQuotaCores===previous.cpuQuotaCores?delta/(elapsed*1000*sample.cpuQuotaCores):null;
  const high=sample.rssBytes>=350*MiB||(mem!==null&&mem>=.85)||(cpu!==null&&cpu>=.85);
  const caution=sample.rssBytes>=280*MiB||(mem!==null&&mem>=.70)||(cpu!==null&&cpu>=.65);
  return {memoryRatio:mem,cpuRatio:cpu,cpuWindowMs:cpu===null?null:elapsed,status:high?'HIGH':caution?'CAUTION':mem===null||cpu===null?'UNKNOWN':'NORMAL'};
@@ -43,7 +44,7 @@ export function budgetState({daily,monthly,budgetMicros,configured}){
  return {dailyReserved:daily,dailyLimit:MAX_DAILY_CALLS,monthlyReservedMicros:monthly,monthlyBudgetMicros:configured?budgetMicros:null,reservationMicros:RESERVE_MICRO_USD,availableReservations:left,status:!configured?'NOT_CONFIGURED':left===0?'BUDGET_LIMIT':'AVAILABLE'};
 }
 export function recommend(snapshot){
- const {queues,pressure,storage,budget,validation,structured}=snapshot,alerts=[],candidates=[];
+ const {queues,pressure,storage,budget,validation,structured,llm}=snapshot,alerts=[],candidates=[];
  for(const q of queues){
   if(!q.present){alerts.push({task:q.id,reason:'QUEUE_UNAVAILABLE'});continue;}
   if(q.blocked||q.exhausted||q.expiredRunning)alerts.push({task:q.id,reason:'BLOCKED_OR_EXPIRED_WORK',blocked:q.blocked,exhausted:q.exhausted,expiredRunning:q.expiredRunning});
@@ -52,6 +53,7 @@ export function recommend(snapshot){
  }
  if(validation.enabled&&validation.remaining>0)candidates.push({task:'frozen_validation',score:90,reason:'PREDECLARED_VALIDATION_PENDING',pending:validation.remaining});
  if(structured.enabled&&structured.due>0)candidates.push({task:'structured_execution',score:95,reason:'COMPLETED_AI_PROPOSAL_AWAITS_TEST',pending:structured.due});
+ if(budget.status==='AVAILABLE'&&llm?.due>0)candidates.push({task:'llm_research',score:75,reason:'UNATTEMPTED_EVIDENCE_WITHIN_BUDGET',pending:llm.due});
  if(budget.status==='BUDGET_LIMIT')alerts.push({task:'llm_research',reason:'BUDGET_LIMIT'});
  if(storage.warning)alerts.push({task:'all_writes',reason:'STORAGE_GUARD'});
  if(pressure.status!=='NORMAL')alerts.push({task:'resources',reason:'RESOURCE_'+pressure.status});
@@ -78,11 +80,12 @@ export async function runForemanObservation(db,{env=process.env,now=Date.now(),r
  const sample=await resourceSample(reader,now),pressure=resourcePressure(sample,previous?.sample);
  const queues=[];for(const q of QUEUES)queues.push(await readQueue(db,q,env));
  const cfg=configuration(env);let daily=0,monthly=0;
- if(await exists(db,'cj_llm_research_attempts')){
+ const ledgerPresent=await exists(db,'cj_llm_research_attempts');
+ if(ledgerPresent){
   const b=await db.query("SELECT coalesce(sum(reserved_micros) FILTER(WHERE created_at>=date_trunc('month',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'),0)::bigint AS month,count(*) FILTER(WHERE created_at>=date_trunc('day',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')::int AS day FROM cj_llm_research_attempts");
   daily=Number(b.rows[0].day);monthly=Number(b.rows[0].month);
  }
- const budget=budgetState({daily,monthly,budgetMicros:cfg.budgetMicros,configured:cfg.status==='READY'});
+ const budget=budgetState({daily,monthly,budgetMicros:cfg.budgetMicros,configured:cfg.status==='READY'&&ledgerPresent});
  let done=0;if(await exists(db,'cj_l6_validation_reports'))done=Number((await db.query('SELECT count(*)::int AS n FROM cj_l6_validation_reports')).rows[0].n);
  const validation={enabled:env.CJ_L6_VALIDATION_ENABLED==='1',completed:done,remaining:Math.max(0,8-done)};
  let due=0;
@@ -90,7 +93,10 @@ export async function runForemanObservation(db,{env=process.env,now=Date.now(),r
   due=Number((await db.query("SELECT count(*)::int AS n FROM cj_llm_research_attempts l JOIN cj_adaptive_research a ON a.id=coalesce(l.origin_parent_id,l.parent_id) LEFT JOIN cj_llm_structured_executions x ON x.attempt_id=l.id WHERE l.status='HUMAN_REVIEW_ONLY' AND a.status='COMPLETED' AND a.timeframe=ANY($1::text[]) AND l.result::jsonb ? 'experimentRule' AND x.attempt_id IS NULL",[['1d','4h','1h']])).rows[0].n);
  }
  const structured={enabled:env.CJ_L5_STRUCTURED_EXECUTION_ENABLED==='1',due,scope:'CORE_TIMEFRAMES_ONLY_OBSERVED'};
- const snapshot={version:VERSION,slot,sample,pressure,storage,queues,budget,validation,structured};
+ let llmDue=0;
+ if(ledgerPresent&&await exists(db,'cj_adaptive_research')&&await exists(db,'cj_autonomous_experiments'))llmDue=Number((await db.query("SELECT count(*)::int AS n FROM cj_adaptive_research a JOIN cj_autonomous_experiments p ON p.id=a.parent_id LEFT JOIN cj_llm_research_attempts l ON l.parent_id=a.id WHERE a.status='COMPLETED' AND p.status='COMPLETED' AND l.id IS NULL")).rows[0].n);
+ const llm={due:llmDue,ledgerPresent};
+ const snapshot={version:VERSION,slot,sample,pressure,storage,queues,budget,validation,structured,llm};
  const report={...snapshot,...recommend(snapshot)},body=JSON.stringify(report),digest=sha(body);
  need(Buffer.byteLength(body)<30000,'FOREMAN_REPORT_LIMIT');
  await db.query('INSERT INTO cj_l6_foreman_observations(slot,report,report_sha256) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[slot,body,digest]);
