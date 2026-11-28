@@ -34,6 +34,7 @@ import {runValidationPilot} from './level6-validation-worker.mjs';
 import {runForemanObservation} from './level6-foreman.mjs';
 import {dryRunForemanAi,runForemanAi} from './level6-foreman-ai.mjs';
 import {runDispatchShadow} from './level6-foreman-dispatch-shadow.mjs';
+import {runApprovedDispatch,configuration as dispatchConfiguration} from './level6-foreman-dispatch.mjs';
 
 const ROOT=fileURLToPath(new URL('../../../',import.meta.url));
 const RESEARCH_SOURCE_COMMIT=(()=>{
@@ -463,6 +464,12 @@ export async function main(){
         try{console.log('CJ_L6_FOREMAN_DISPATCH_SHADOW '+JSON.stringify(await runDispatchShadow(db)));}
         catch(e){console.error('CJ_L6_FOREMAN_DISPATCH_SHADOW_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'DISPATCH_SHADOW_BLOCKED'));}
       }
+      // Phase B requires a separately approved exact AI result SHA and an explicit enable flag.
+      // Same busy gate and idle slots, no fallback to deterministic ranking.
+      if(process.env.CJ_L6_FOREMAN_DISPATCH_SHADOW_ENABLED==='1'&&r.completed.length===0&&[16,28,48].includes(new Date().getUTCMinutes())){
+        try{console.log('CJ_L6_FOREMAN_DISPATCH_LIVE '+JSON.stringify(await runApprovedDispatch(db)));}
+        catch(e){console.error('CJ_L6_FOREMAN_DISPATCH_LIVE_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'DISPATCH_LIVE_BLOCKED'));}
+      }
       // Separate source, staggered between specialist slots; one busy gate.
       if(process.env.CJ_BINANCE_ARCHIVES_ENABLED==='1' && r.completed.length===0 && new Date().getUTCMinutes()%10===7){
         try{console.log('CJ_BINANCE_ARCHIVES '+JSON.stringify(await runBinanceBatch(db)));}
@@ -632,6 +639,8 @@ export async function main(){
     catch(e){console.error('CJ_L6_FOREMAN_DISPATCH_SHADOW_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'DISPATCH_SHADOW_BLOCKED'));}
     finally{busy=false;}
   }
+  // Startup audit only: never launch a real dispatch on deployment.
+  console.log('CJ_L6_FOREMAN_DISPATCH_LIVE_BOOTSTRAP '+JSON.stringify({status:dispatchConfiguration().status,executedTasks:0,paidCalls:0}));
   const stop=async()=>{clearInterval(timer);http?.close();await db.end();};
   process.once('SIGTERM',()=>{void stop();});
   process.once('SIGINT',()=>{void stop();});
