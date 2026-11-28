@@ -15,6 +15,7 @@ import {initializeArchive,archiveAgentArtifacts,archiveCapacity} from './archive
 import {runHistoricalBridgeIfEnabled} from './historical-bridge-scheduler.mjs';
 import {runBinanceBatch} from './binance-library.mjs';
 import {runOlderHistoryBatch} from './older-history-worker.mjs';
+import {runOlderDiagnostic} from './older-history-diagnostic.mjs';
 import {dryRunLlm,runLlmResearch} from './llm-research.mjs';
 import {runLevel5Pilot} from './level5-vector-diagnostic.mjs';
 import {runStructuredExecution} from './level5-structured-execution.mjs';
@@ -470,6 +471,10 @@ export async function main(){
         try{console.log('CJ_L6_FOREMAN_DISPATCH_LIVE '+JSON.stringify(await runApprovedDispatch(db)));}
         catch(e){console.error('CJ_L6_FOREMAN_DISPATCH_LIVE_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'DISPATCH_LIVE_BLOCKED'));}
       }
+      if(process.env.CJ_OLDER_PEPE_DIAGNOSTIC_ENABLED==='1'&&r.completed.length===0&&[6,36,46].includes(new Date().getUTCMinutes())){
+        try{console.log('CJ_OLDER_PEPE_DIAGNOSTIC '+JSON.stringify(await runOlderDiagnostic(db)));}
+        catch(e){console.error('CJ_OLDER_PEPE_DIAGNOSTIC_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'PEPE_DIAGNOSTIC_BLOCKED'));}
+      }
       // Separate source, staggered between specialist slots; one busy gate.
       if(process.env.CJ_BINANCE_ARCHIVES_ENABLED==='1' && r.completed.length===0 && new Date().getUTCMinutes()%10===7){
         try{console.log('CJ_BINANCE_ARCHIVES '+JSON.stringify(await runBinanceBatch(db)));}
@@ -641,6 +646,12 @@ export async function main(){
   }
   // Startup audit only: never launch a real dispatch on deployment.
   console.log('CJ_L6_FOREMAN_DISPATCH_LIVE_BOOTSTRAP '+JSON.stringify({status:dispatchConfiguration().status,executedTasks:0,paidCalls:0}));
+  if(process.env.CJ_OLDER_PEPE_DIAGNOSTIC_ENABLED==='1'&&!busy){
+    busy=true;
+    try{console.log('CJ_OLDER_PEPE_DIAGNOSTIC_BOOTSTRAP '+JSON.stringify(await runOlderDiagnostic(db)));}
+    catch(e){console.error('CJ_OLDER_PEPE_DIAGNOSTIC_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'PEPE_DIAGNOSTIC_BLOCKED'));}
+    finally{busy=false;}
+  }
   const stop=async()=>{clearInterval(timer);http?.close();await db.end();};
   process.once('SIGTERM',()=>{void stop();});
   process.once('SIGINT',()=>{void stop();});
