@@ -5,9 +5,9 @@ import {simulateAdmission,verifyObservation,verifyAi,runDispatchShadow} from './
 import {recommend} from './level6-foreman.mjs';
 import {buildForemanPacket,requestBody} from './level6-foreman-ai.mjs';
 const sha=x=>createHash('sha256').update(x).digest('hex'),now=Date.UTC(2026,10,29,0,16);
-const queue=(id,due,priority)=>({id,present:true,enabled:true,total:10,complete:0,pending:due,retry:0,blocked:0,exhausted:0,expiredRunning:0,due,priority});
+const queue=(id,due,priority)=>({id,present:true,enabled:true,total:Math.max(10,due),complete:0,pending:due,retry:0,blocked:0,exhausted:0,expiredRunning:0,due,priority});
 function observation(overrides={}){
- const s={version:'CJ_L6_FOREMAN_SHADOW_V1',sample:{sampleMs:now-8*60000,rssBytes:100000000},pressure:{status:'NORMAL',cpuRatio:.03,memoryRatio:.2},storage:{ratio:.06,warning:false},queues:[queue('bitunix_expansion',10,65),queue('binance_collection',9,65),queue('older_history',0,80),queue('adaptive_research',2,55),queue('individual_research',10,50)],budget:{dailyReserved:0,dailyLimit:4,monthlyReservedMicros:300000,monthlyBudgetMicros:5000000,availableReservations:4,status:'AVAILABLE'},validation:{completed:8,remaining:0,enabled:true},structured:{due:0,scope:'CORE_TIMEFRAMES_ONLY_OBSERVED',enabled:true},llm:{due:56},...overrides};
+ const s={version:'CJ_L6_FOREMAN_SHADOW_V1',sample:{sampleMs:now-8*60000,rssBytes:100000000},pressure:{status:'NORMAL',cpuRatio:.03,memoryRatio:.2},storage:{ratio:.06,warning:false},queues:[queue('bitunix_expansion',1000,65),queue('binance_collection',9,65),queue('older_history',0,80),queue('adaptive_research',2,55),queue('individual_research',10,50)],budget:{dailyReserved:0,dailyLimit:4,monthlyReservedMicros:300000,monthlyBudgetMicros:5000000,availableReservations:4,status:'AVAILABLE'},validation:{completed:8,remaining:0,enabled:true},structured:{due:0,scope:'CORE_TIMEFRAMES_ONLY_OBSERVED',enabled:true},llm:{due:56},...overrides};
  return {...s,...recommend(s)};
 }
 function row(x){const report=JSON.stringify(x);return {report,sha:sha(report)};}
