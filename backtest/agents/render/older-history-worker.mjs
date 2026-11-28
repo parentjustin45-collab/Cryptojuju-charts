@@ -70,7 +70,7 @@ export async function runOlderHistoryBatch(db,{limit=12,elapsedBudgetMs=65000,fe
      if(first<Math.ceil(LAUNCH[j.symbol]/step)*step)throw Error('PRE_LISTING_CONTEXT_FORBIDDEN');
      return fetchWindow(opts);
     };
-    const z=await fetchHourlyVerifiedWindow({symbol:j.symbol,timeframe:j.timeframe,closedBars:j.bars,nowMs:Date.now(),historicalEndExclusiveMs:j.endMs,fetchPage,retries:1},{fetchWindow:guardedFetch});
+    const z=await fetchHourlyVerifiedWindow({symbol:j.symbol,timeframe:j.timeframe,closedBars:j.bars,nowMs:Date.now(),historicalEndExclusiveMs:j.endMs,fetchPage,retries:1},{fetchWindow:guardedFetch,allowAnchorChain:j.symbol==='1000PEPEUSDT'&&['1h','30m','15m'].includes(j.timeframe)});
     require(z.readback.status==='STABLE_TWO_READS','OLDER_SOURCE_'+(z.first?.reason??z.readback.reason));
     const v=validateHistoricalSource(z.first,z.readback);
     require(v.startMs===j.startMs&&v.endMs===j.endMs&&v.rows.length===j.bars,'OLDER_WINDOW_PROOF_MISMATCH');
