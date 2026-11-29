@@ -21,6 +21,7 @@ import {runPepeGapProbe} from './older-pepe-gap-probe.mjs';
 import {runBinanceGapDiagnostic} from './binance-gap-diagnostic.mjs';
 import {runPepeFineProbe} from './older-pepe-fine-probe.mjs';
 import {runBinanceGapMerge} from './binance-gap-merge.mjs';
+import {runBinanceCompositeIntegration} from './binance-composite-integration.mjs';
 import {runPepeScreenProbe} from './older-pepe-screen-probe.mjs';
 import {runPepePartial} from './older-pepe-partial.mjs';
 import {runPepeIntegration} from './older-pepe-integrate.mjs';
@@ -533,6 +534,10 @@ export async function main(){
         try{console.log('CJ_OLDER_PEPE_INTEGRATION '+JSON.stringify(await runPepeIntegration(db)));}
         catch(e){console.error('CJ_OLDER_PEPE_INTEGRATION_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'PARTIAL_INTEGRATION_BLOCKED'));}
       }
+      if(process.env.CJ_BINANCE_COMPOSITE_INTEGRATION_ENABLED==='1'&&r.completed.length===0&&[4,14,24,34,44,54].includes(new Date().getUTCMinutes())){
+        try{console.log('CJ_BINANCE_COMPOSITE_INTEGRATION '+JSON.stringify(await runBinanceCompositeIntegration(db)));}
+        catch(e){console.error('CJ_BINANCE_COMPOSITE_INTEGRATION_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'COMPOSITE_INTEGRATION_BLOCKED'));}
+      }
       // Separate source, staggered between specialist slots; one busy gate.
       if(process.env.CJ_BINANCE_ARCHIVES_ENABLED==='1' && r.completed.length===0 && new Date().getUTCMinutes()%10===7){
         try{console.log('CJ_BINANCE_ARCHIVES '+JSON.stringify(await runBinanceBatch(db)));}
@@ -756,6 +761,12 @@ export async function main(){
     busy=true;
     try{console.log('CJ_OLDER_PEPE_INTEGRATION_BOOTSTRAP '+JSON.stringify(await runPepeIntegration(db)));}
     catch(e){console.error('CJ_OLDER_PEPE_INTEGRATION_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'PARTIAL_INTEGRATION_BLOCKED'));}
+    finally{busy=false;}
+  }
+  if(!busy&&process.env.CJ_BINANCE_COMPOSITE_INTEGRATION_ENABLED==='1'){
+    busy=true;
+    try{console.log('CJ_BINANCE_COMPOSITE_INTEGRATION_BOOTSTRAP '+JSON.stringify(await runBinanceCompositeIntegration(db)));}
+    catch(e){console.error('CJ_BINANCE_COMPOSITE_INTEGRATION_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'COMPOSITE_INTEGRATION_BLOCKED'));}
     finally{busy=false;}
   }
   const stop=async()=>{clearInterval(timer);http?.close();await db.end();};
