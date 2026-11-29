@@ -3,7 +3,7 @@
  * Existing dispatch & sequence guards still apply, no promotion, no trading. */
 import {createHash} from 'node:crypto';
 import {runForemanAi,RENEWAL_TASKS,dailyParent} from './level6-foreman-ai.mjs';
-import {verifyAi,verifyObservation,POLICY} from './level6-foreman-dispatch-shadow.mjs';
+import {verifyAi,POLICY} from './level6-foreman-dispatch-shadow.mjs';
 import {verifiedPrior} from './level6-foreman-sequence.mjs';
 export const VERSION='CJ_L6_FOREMAN_RENEWAL_V1';
 const sha=x=>createHash('sha256').update(x).digest('hex'),hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x),need=(v,m)=>{if(!v)throw Error(m)};
@@ -16,6 +16,8 @@ export function buildCycleFeedback(ai,rows,seedDay){
   const row=rows[i],p=verifiedPrior(row,ai.sha,i===0),x=JSON.parse(row.report);
   need(p.ordinal===i+1&&p.task===ai.plan.plan[i].task&&RENEWAL_TASKS.includes(p.task)&&x.utcDay===seedDay&&day(p.finished)===seedDay,'RENEWAL_SEED_SCOPE');
   if(previous)need(p.previousReportSha256===previous.sha&&p.finished>=previous.finished,'RENEWAL_SEED_CHAIN');
+  if(p.task==='adaptive_research')need(['HUMAN_REVIEW_ONLY','RETAIN_ORIGINAL_AND_ARCHIVE_COUNTEREVIDENCE'].includes(x.outcome.decision),'RENEWAL_TRAINING_DECISION');
+  else need(Number.isSafeInteger(x.outcome.bars)&&x.outcome.bars>0,'RENEWAL_VERIFIED_BARS');
   missions.push({ordinal:p.ordinal,task:p.task,reportSha256:p.sha,verifiedUnits:1,...(p.task==='adaptive_research'?{trainingDecision:x.outcome.decision,holdoutUsed:false}:{verifiedBars:x.outcome.bars})});
   previous=p;
  }
@@ -44,7 +46,7 @@ export async function runRenewalAi(db,{env=process.env,now=Date.now(),fetchImpl=
  if(env.CJ_L6_FOREMAN_RENEWAL_ENABLED!=='1')return runForemanAi(db,{env,now,fetchImpl});
  const seed=await loadSeed(db,env);
  if(day(now)===seed.seedDay)return {status:'RENEWAL_WAITING_NEXT_UTC_DAY',targetDay:seed.targetDay,paidCalls:0};
- if(day(now)!==seed.targetDay)return {status:'RENEWAL_PILOT_EXPIRED',paidCalls:0};
+ if(day(now)!==seed.targetDay)return runForemanAi(db,{env,now,fetchImpl});
  return runForemanAi(db,{env,now,fetchImpl,renewal:seed.feedback});
 }
 export function approvalPolicy(ai,packet,feedback){
