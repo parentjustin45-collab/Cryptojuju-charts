@@ -21,7 +21,7 @@ export function verifiedPrior(row,aiSha,first=false){
  need(x.version===(first?FIRST_VERSION:VERSION)&&x.aiSha256===aiSha&&x.manifestSha256===row.manifest_sha&&m.aiSha256===aiSha&&Object.entries(m).every(([k,v])=>JSON.stringify(x[k])===JSON.stringify(v))&&row.status==='VERIFIED_ONE_UNIT'&&x.outcome?.status==='VERIFIED_ONE_UNIT'&&x.outcome.verifiedUnits===1&&x.workerInvoked===true&&x.executedTasks===1&&x.paidCalls===0&&x.noPaidCalls===true&&x.noTrading===true&&x.noPromotion===true&&Number.isFinite(finished),'SEQUENCE_PRIOR_POLICY');
  if(first)need(x.task==='adaptive_research'&&x.outcome.holdoutUsed===false&&hex(x.outcome.reportSha256),'SEQUENCE_FIRST_SCOPE');
  else need(Object.hasOwn(TASKS,x.task)&&hex(x.outcome.sourceSha256)&&x.ordinal===row.ordinal,'SEQUENCE_COLLECTION_SCOPE');
- return {task:x.task,sha:row.sha,finished,ordinal:first?1:x.ordinal};
+ return {task:x.task,sha:row.sha,finished,ordinal:first?1:x.ordinal,previousReportSha256:x.previousReportSha256??null};
 }
 export function chooseNext({ai,obs,prior,live,storage,env=process.env}){
  if(prior.length>=3)return {status:'SEQUENCE_COMPLETE'};
@@ -49,12 +49,14 @@ export async function runForemanSequence(db,{env=process.env,now=Date.now(),samp
  if(now-new Date(a.rows[0].created_at).getTime()>POLICY.maxAiAgeMs)return idle('SEQUENCE_PLAN_EXPIRED');
  const packet=JSON.parse(a.rows[0].packet),src=await db.query('SELECT report,trim(report_sha256) AS sha FROM cj_l6_foreman_observations WHERE report_sha256=$1',[packet.observationSha256]);
  need(src.rowCount===1,'SEQUENCE_ORIGINAL_OBSERVATION');const ai=verifyAi(a.rows[0],src.rows[0],now);
+ const present=await db.query("SELECT to_regclass('public.cj_l6_foreman_dispatches') IS NOT NULL AS present");
+ if(present.rows[0]?.present!==true)return idle('SEQUENCE_AWAITING_FIRST_MISSION');
  const first=await db.query("SELECT manifest,trim(manifest_sha256) AS manifest_sha,report,trim(report_sha256) AS sha,status,finished_at FROM cj_l6_foreman_dispatches WHERE ai_sha256=$1 AND utc_day=$2",[ai.sha,day]);
  if(first.rowCount!==1||first.rows[0].status!=='VERIFIED_ONE_UNIT')return idle('SEQUENCE_AWAITING_VERIFIED_FIRST_MISSION');
  const prior=[verifiedPrior(first.rows[0],ai.sha,true)];
  await db.query("CREATE TABLE IF NOT EXISTS cj_l6_foreman_sequence (ai_sha256 char(64) NOT NULL,utc_day date NOT NULL,ordinal integer NOT NULL CHECK(ordinal IN (2,3)),task text NOT NULL,manifest text NOT NULL,manifest_sha256 char(64) NOT NULL,status text NOT NULL,report text,report_sha256 char(64),created_at timestamptz NOT NULL DEFAULT now(),finished_at timestamptz,PRIMARY KEY(utc_day,ordinal),UNIQUE(ai_sha256,task))");
  const prev=await db.query("SELECT ordinal,manifest,trim(manifest_sha256) AS manifest_sha,report,trim(report_sha256) AS sha,status,finished_at FROM cj_l6_foreman_sequence WHERE ai_sha256=$1 AND utc_day=$2 ORDER BY ordinal",[ai.sha,day]);
- for(const row of prev.rows){if(row.status!=='VERIFIED_ONE_UNIT')return idle('SEQUENCE_STOPPED_PREVIOUS_UNVERIFIED');prior.push(verifiedPrior(row,ai.sha));}
+ for(const row of prev.rows){if(row.status!=='VERIFIED_ONE_UNIT')return idle('SEQUENCE_STOPPED_PREVIOUS_UNVERIFIED');const p=verifiedPrior(row,ai.sha);need(p.ordinal===prior.length+1&&p.previousReportSha256===prior.at(-1).sha&&p.finished>=prior.at(-1).finished,'SEQUENCE_CHAIN');prior.push(p);}
  if(prior.length>=3||prior.length>=ai.plan.plan.length)return {...idle('SEQUENCE_COMPLETE'),verifiedMissions:prior.length};
  const q=await db.query('SELECT report,trim(report_sha256) AS sha FROM cj_l6_foreman_observations ORDER BY slot DESC LIMIT 1');
  if(!q.rowCount)return idle('SEQUENCE_AWAITING_OBSERVATION');
