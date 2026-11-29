@@ -10,6 +10,7 @@ import {fetchBitunixDataPilot} from '../bitunix-data-pilot.mjs';
 import {makeBitunixFetchPage} from '../../bitunix-adapter.mjs';
 import {initializeHistoricalLibrary,ingestVerifiedHistoricalSource,validateHistoricalSource} from './historical-library.mjs';
 import {storageState} from './storage-policy.mjs';
+import {initializeAnomalyRegistry,heldAnomalies} from './historical-anomaly-registry.mjs';
 export const LAUNCH=Object.freeze({"BTCUSDT":1719403200000,"ETHUSDT":1719403200000,"SOLUSDT":1719403200000,"HYPEUSDT":1743062400000,"1000PEPEUSDT":1710403200000});
 export const EXTENSION_END=Date.UTC(2024,10,24),EXTENSION_REQUESTED_START=Date.UTC(2021,10,24);
 export const VERSION='CJ_BITUNIX_OLDER_LISTING_ADJUSTED_V1';
@@ -31,6 +32,7 @@ export function extensionWindows(){
 }
 export async function initializeExtensionQueue(db){
  await initializeHistoricalLibrary(db);
+ await initializeAnomalyRegistry(db);
  await db.query("CREATE TABLE IF NOT EXISTS cj_older_history_windows (id char(64) PRIMARY KEY,protocol text NOT NULL,symbol text NOT NULL,timeframe text NOT NULL,start_ms bigint NOT NULL,end_ms bigint NOT NULL,bars integer NOT NULL,priority integer NOT NULL,status text NOT NULL DEFAULT 'PENDING',attempts integer NOT NULL DEFAULT 0,lease_token text,lease_until timestamptz,source_sha256 char(64),inserted_bars integer NOT NULL DEFAULT 0,error text,updated_at timestamptz NOT NULL DEFAULT now())");
  const jobs=extensionWindows().map((x,priority)=>({...x,priority}));
  await db.query("INSERT INTO cj_older_history_windows(id,protocol,symbol,timeframe,start_ms,end_ms,bars,priority) SELECT id,$2,symbol,timeframe,\"startMs\",\"endMs\",bars,priority FROM jsonb_to_recordset($1::jsonb) AS j(id text,symbol text,timeframe text,\"startMs\" bigint,\"endMs\" bigint,bars int,priority int) ON CONFLICT(id) DO NOTHING",[JSON.stringify(jobs),VERSION]);
@@ -62,6 +64,12 @@ export async function runOlderHistoryBatch(db,{limit=12,elapsedBudgetMs=65000,fe
   if(!q.rowCount)break;const x=q.rows[0],j={...x,startMs:Number(x.start_ms),endMs:Number(x.end_ms)};
   const key='older-bitunix|'+j.symbol+'|'+j.timeframe+'|'+j.startMs;
   try{
+   const holds=await heldAnomalies(db,{exchange:'BITUNIX',symbol:j.symbol,timeframe:j.timeframe,startMs:j.startMs,endMs:j.endMs});
+   if(holds.length){
+    await db.query("UPDATE cj_older_history_windows SET status='BLOCKED',error='REGISTERED_ANOMALY_HOLD',lease_token=NULL,lease_until=NULL,updated_at=now() WHERE id=$1 AND lease_token=$2",[j.id,token]);
+    results.push({symbol:j.symbol,timeframe:j.timeframe,bars:j.bars,status:'BLOCKED',reason:'REGISTERED_ANOMALY_HOLD',held:holds.length});
+    continue;
+   }
    require(j.endMs<=EXTENSION_END&&j.startMs>=Math.ceil(LAUNCH[j.symbol]/VERIFIED_INTERVALS[j.timeframe])*VERIFIED_INTERVALS[j.timeframe]+3*VERIFIED_INTERVALS[j.timeframe],'OLDER_WINDOW_BOUNDARY');
    let sha=await readStoredWindow(db,j,key),inserted=0;
    if(!sha){
