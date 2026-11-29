@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {stagePartial} from './older-pepe-partial.mjs';
+import {anomalyKey,splitContiguous} from './historical-anomaly-registry.mjs';
+const step=900000,t=Date.UTC(2024,4,30,16),j={symbol:'1000PEPEUSDT',timeframe:'15m',startMs:t,endMs:t+6*step,bars:6};
+const row=i=>({time:t+i*step,open:10,high:11,low:9,close:10,volume:4});
+const rows=()=>Array.from({length:6},(_,i)=>row(i));
+test('scope separates exchanges and rejects unaligned timestamps',()=>{const s={exchange:'BITUNIX',symbol:j.symbol,timeframe:j.timeframe,time:t};assert.notEqual(anomalyKey(s),anomalyKey({...s,exchange:'BINANCE_UM'}));assert.throws(()=>anomalyKey({...s,time:t+1}),/ANOMALY_SCOPE/);});
+test('missing and held rows are excluded and segments never bridge them',()=>{const a=rows().filter((_,i)=>i!==2),b=rows().filter((_,i)=>i!==2);const r=stagePartial(j,a,b,[{time:t+3*step}]);assert.equal(r.accepted.length,4);assert.deepEqual(r.excluded.map(x=>x.time),[t+2*step,t+3*step]);assert.deepEqual(r.segments.map(x=>x.bars),[2,2]);assert.equal(r.noBacktestEligibility,true);assert.equal(r.noCanonicalWrites,true);});
+test('changed values and duplicate raw rows are not recovered',()=>{const a=rows(),b=rows();b[1].volume=5;b.push(row(4));const r=stagePartial(j,a,b);assert.deepEqual(r.excluded.map(x=>x.reason),['CONFLICTING_READS','DUPLICATE_SOURCE']);});
+test('open envelope requires a real consecutive predecessor, never a missing bar',()=>{const a=rows().filter((_,i)=>i!==2);a.find(x=>x.time===t+3*step).low=10.5;a.find(x=>x.time===t+3*step).close=11;const r=stagePartial(j,a,structuredClone(a));assert.ok(r.excluded.some(x=>x.time===t+3*step&&x.reason==='UNCONFIRMED_OHLC'));});
+test('contiguous helper retains segment boundaries',()=>assert.deepEqual(splitContiguous([row(0),row(2),row(3)],step).map(x=>x.length),[1,2]));
