@@ -1,4 +1,4 @@
-/* 6.6.3 B: explicitly approved, one-shot collection dispatch.
+/* 6.6.3 B: explicitly approved, one-shot collection or adaptive training dispatch.
  * Default locked. No deterministic fallback, no paid dispatch, no retries.
  * Existing scheduled workers retain their cadence and integrity guards. */
 import {createHash} from 'node:crypto';
@@ -8,11 +8,13 @@ import {resourceSample,resourcePressure} from './level6-foreman.mjs';
 import {storageState} from './storage-policy.mjs';
 import {runExpansionBatch,VERSION as EXPANSION_PROTOCOL} from './level6-expansion-worker.mjs';
 import {runBinanceBatch,PROTOCOL as BINANCE_PROTOCOL} from './binance-library.mjs';
-export const VERSION='CJ_L6_FOREMAN_DISPATCH_V1';
+import {runAdaptiveResearch,DISPATCH_TIMEFRAMES,VERSION as ADAPTIVE_VERSION} from './adaptive-research.mjs';
+export const VERSION='CJ_L6_FOREMAN_DISPATCH_V2';
 const sha=x=>createHash('sha256').update(x).digest('hex'),hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const need=(v,m)=>{if(!v)throw Error(m)},same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const TASKS=Object.freeze({
  bitunix_expansion:{flag:'CJ_L6_EXPANSION_ENABLED',table:'cj_l6_expansion_windows',protocol:EXPANSION_PROTOCOL,worker:runExpansionBatch,resultStatus:'EXPANSION_BATCH_COMPLETE',items:'samples'},
+ adaptive_research:{flag:'CJ_ADAPTIVE_RESEARCH_ENABLED',worker:runAdaptiveResearch,resultStatus:'COMPLETED'},
  binance_collection:{flag:'CJ_BINANCE_ARCHIVES_ENABLED',table:'cj_binance_um_archive_queue',protocol:BINANCE_PROTOCOL,worker:runBinanceBatch,resultStatus:'BINANCE_BATCH_COMPLETE',items:'results'}
 });
 export function configuration(env=process.env){
@@ -40,11 +42,15 @@ export function admit({obs,ai,shadow,live,storage,env=process.env}){
  if(live.status!=='NORMAL'||storage.warning||obs.pressure.status!=='NORMAL'||obs.storage.warning||live.rssBytes>=SHADOW_POLICY.maxRssBytes)return {status:'DISPATCH_RESOURCE_GUARD'};
  const current=simulateAdmission(obs,ai,{rssBytes:live.rssBytes,storageWarning:storage.warning});
  if(!same(current.selected,shadow.selected))return {status:'DISPATCH_ADMISSION_CHANGED'};
- return {status:'ADMITTED',task,bounds:{limit:1,elapsedBudgetMs:45000}};
+ return {status:'ADMITTED',task,bounds:task==='adaptive_research'?{dispatchOnly:true,maxCases:1}:{limit:1,elapsedBudgetMs:45000}};
 }
 export function summarizeWorker(task,result){
  const spec=TASKS[task];need(spec,'DISPATCH_UNKNOWN_TASK');
  if(result?.status!==spec.resultStatus)return {status:'WORKER_DEFERRED',workerStatus:String(result?.status??'UNKNOWN').slice(0,80),verifiedUnits:0};
+ if(task==='adaptive_research'){
+  need(hex(result.jobId)&&hex(result.reportSha256)&&result.source==='Bitunix'&&DISPATCH_TIMEFRAMES.includes(result.timeframe)&&result.noTrading===true&&['HUMAN_REVIEW_ONLY','RETAIN_ORIGINAL_AND_ARCHIVE_COUNTEREVIDENCE'].includes(result.decision),'DISPATCH_ADAPTIVE_RESULT');
+  return {status:'VERIFIED_ONE_UNIT',workerStatus:result.status,verifiedUnits:1,jobId:result.jobId,reportSha256:result.reportSha256,symbol:result.symbol,timeframe:result.timeframe,channel:result.channel,decision:result.decision,delta:result.delta};
+ }
  const items=result[spec.items];need(Array.isArray(items)&&items.length<=1,'DISPATCH_WORKER_LIMIT');
  if(items.length===0)return {status:'NO_WORK_CLAIMED',workerStatus:result.status,verifiedUnits:0};
  const x=items[0],verified=x.status==='VERIFIED';
@@ -68,7 +74,7 @@ export async function runApprovedDispatch(db,{env=process.env,now=Date.now(),sam
  if(admission.status!=='ADMITTED')return {...admission,executedTasks:0,paidCalls:0};
  const task=admission.task,spec=TASKS[task];
  // Fixed allowlist only; require live queue eligibility before reserving.
- const ready=await db.query("SELECT 1 FROM "+spec.table+" WHERE protocol=$1 AND attempts<5 AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now())) LIMIT 1",[spec.protocol]);
+ const ready=task==='adaptive_research'?await db.query("SELECT 1 FROM cj_adaptive_research WHERE source='Bitunix' AND timeframe=ANY($1::text[]) AND attempts<3 AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now())) LIMIT 1",[DISPATCH_TIMEFRAMES]):await db.query("SELECT 1 FROM "+spec.table+" WHERE protocol=$1 AND attempts<5 AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now())) LIMIT 1",[spec.protocol]);
  if(!ready.rowCount)return {status:'DISPATCH_NO_LIVE_WORK',task,executedTasks:0,paidCalls:0};
  await db.query("CREATE TABLE IF NOT EXISTS cj_l6_foreman_dispatches (ai_sha256 char(64) PRIMARY KEY,utc_day date UNIQUE NOT NULL,manifest text NOT NULL,manifest_sha256 char(64) NOT NULL,status text NOT NULL,report text,report_sha256 char(64),created_at timestamptz NOT NULL DEFAULT now(),finished_at timestamptz)");
  const manifest={version:VERSION,aiSha256:ai.sha,observationSha256:obsRow.sha,shadowSha256:sh.rows[0].sha,task,bounds:admission.bounds,utcDay:new Date(now).toISOString().slice(0,10),live,storage,noPaidCalls:true,noScheduleChanges:true,noPromotion:true,noTrading:true};
@@ -83,6 +89,13 @@ export async function runApprovedDispatch(db,{env=process.env,now=Date.now(),sam
   // Real workers recheck storage, provenance, queue leases and retry policy.
   invoked=true;const result=await (workers[task]??spec.worker)(db,admission.bounds);
   outcome=summarizeWorker(task,result);
+  if(task==='adaptive_research'&&outcome.verifiedUnits===1){
+   const a=await db.query("SELECT report,trim(report_sha256) AS sha FROM cj_adaptive_research WHERE id=$1 AND status='COMPLETED'",[outcome.jobId]);
+   need(a.rowCount===1&&a.rows[0].sha===outcome.reportSha256&&sha(a.rows[0].report)===a.rows[0].sha,'DISPATCH_ADAPTIVE_READBACK');
+   const x=JSON.parse(a.rows[0].report);
+   need(x.protocol===ADAPTIVE_VERSION&&x.source==='Bitunix'&&x.symbol===outcome.symbol&&x.timeframe===outcome.timeframe&&x.channel===outcome.channel&&x.decision===outcome.decision&&same(x.delta,outcome.delta)&&x.holdoutUsed===false&&x.noPromotion===true&&x.noTrading===true,'DISPATCH_ADAPTIVE_POLICY');
+   outcome={...outcome,holdoutUsed:false,noPromotion:true,noTrading:true};
+  }
  }catch{outcome={status:'DISPATCH_UNCERTAIN_NO_RETRY',verifiedUnits:0};}
  const report={...manifest,manifestSha256:digest,outcome,workerInvoked:invoked,executedTasks:invoked?1:0,paidCalls:0};
  const raw=JSON.stringify(report),hash=sha(raw);
