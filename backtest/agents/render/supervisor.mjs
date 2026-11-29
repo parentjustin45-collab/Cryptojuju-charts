@@ -22,6 +22,7 @@ import {runBinanceGapDiagnostic} from './binance-gap-diagnostic.mjs';
 import {runPepeFineProbe} from './older-pepe-fine-probe.mjs';
 import {runBinanceGapMerge} from './binance-gap-merge.mjs';
 import {repairSlot,runReservedBinanceRepair} from './binance-repair-schedule.mjs';
+import {runHistoricalIntegrityAudit} from './historical-integrity-audit.mjs';
 import {runBinanceCompositeIntegration} from './binance-composite-integration.mjs';
 import {runPepeScreenProbe} from './older-pepe-screen-probe.mjs';
 import {runPepePartial} from './older-pepe-partial.mjs';
@@ -379,6 +380,13 @@ export async function main(){
           if(repair?.integration)console.log('CJ_BINANCE_COMPOSITE_INTEGRATION '+JSON.stringify(repair.integration));
           if(repair?.merge)console.log('CJ_BINANCE_GAP_MERGE '+JSON.stringify(repair.merge));
           if(repair)console.log('CJ_BINANCE_REPAIR_SLOT '+JSON.stringify(repair));
+          if(repair?.integration?.status==='COMPOSITE_INTEGRATION_NO_NEW_WORK'&&repair.integration.verifiedArchives===1775&&repair.integration.verifiedBars===1280806&&process.env.CJ_HISTORICAL_INTEGRITY_AUDIT_ENABLED==='1'){
+            try{
+              const audit=await runHistoricalIntegrityAudit(db);
+              const {results,...summary}=audit;
+              console.log('CJ_HISTORICAL_INTEGRITY_AUDIT '+JSON.stringify({...summary,examples:results?.slice(0,2),issues:results?.filter(x=>x.status==='REVIEW_REQUIRED')}));
+            }catch(e){console.error('CJ_HISTORICAL_INTEGRITY_AUDIT_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'AUDIT_BLOCKED'));}
+          }
         }catch(e){console.error('CJ_BINANCE_REPAIR_SLOT_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'REPAIR_SLOT_BLOCKED'));}
       }
       // Run the historical bridge ONLY once after an actual diagnostics slot.
@@ -770,6 +778,15 @@ export async function main(){
     busy=true;
     try{console.log('CJ_BINANCE_COMPOSITE_INTEGRATION_BOOTSTRAP '+JSON.stringify(await runBinanceCompositeIntegration(db)));}
     catch(e){console.error('CJ_BINANCE_COMPOSITE_INTEGRATION_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'COMPOSITE_INTEGRATION_BLOCKED'));}
+    finally{busy=false;}
+  }
+  if(!busy&&process.env.CJ_HISTORICAL_INTEGRITY_AUDIT_ENABLED==='1'){
+    busy=true;
+    try{
+      const audit=await runHistoricalIntegrityAudit(db);
+      const {results,...summary}=audit;
+      console.log('CJ_HISTORICAL_INTEGRITY_AUDIT_BOOTSTRAP '+JSON.stringify({...summary,examples:results?.slice(0,2),issues:results?.filter(x=>x.status==='REVIEW_REQUIRED')}));
+    }catch(e){console.error('CJ_HISTORICAL_INTEGRITY_AUDIT_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'AUDIT_BLOCKED'));}
     finally{busy=false;}
   }
   const stop=async()=>{clearInterval(timer);http?.close();await db.end();};
