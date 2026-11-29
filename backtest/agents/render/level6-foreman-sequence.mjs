@@ -2,16 +2,18 @@
  * first mission. One additional task per fresh observation, one per task,
  * maximum three missions total, no new LLM call or automatic plan approval. */
 import {createHash} from 'node:crypto';
-import {configuration,summarizeWorker,verifyShadow,VERSION as FIRST_VERSION} from './level6-foreman-dispatch.mjs';
+import {configuration,summarizeWorker,verifyShadow,verifyAdaptiveOutcome,VERSION as FIRST_VERSION} from './level6-foreman-dispatch.mjs';
 import {dailyParent} from './level6-foreman-ai.mjs';
 import {verifyObservation,verifyAi,simulateAdmission,VERSION as SHADOW_VERSION,POLICY} from './level6-foreman-dispatch-shadow.mjs';
 import {resourceSample,resourcePressure} from './level6-foreman.mjs';
 import {storageState} from './storage-policy.mjs';
 import {runExpansionBatch,VERSION as EXPANSION} from './level6-expansion-worker.mjs';
 import {runBinanceBatch,PROTOCOL as BINANCE} from './binance-library.mjs';
+import {runAdaptiveResearch,DISPATCH_TIMEFRAMES} from './adaptive-research.mjs';
 export const VERSION='CJ_L6_FOREMAN_SEQUENCE_V1';
 const sha=x=>createHash('sha256').update(x).digest('hex'),hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x),need=(v,m)=>{if(!v)throw Error(m)};
 const TASKS=Object.freeze({
+ adaptive_research:{flag:'CJ_ADAPTIVE_RESEARCH_ENABLED',worker:runAdaptiveResearch},
  bitunix_expansion:{flag:'CJ_L6_EXPANSION_ENABLED',table:'cj_l6_expansion_windows',protocol:EXPANSION,worker:runExpansionBatch,items:'samples'},
  binance_collection:{flag:'CJ_BINANCE_ARCHIVES_ENABLED',table:'cj_binance_um_archive_queue',protocol:BINANCE,worker:runBinanceBatch,items:'results'}
 });
@@ -19,8 +21,10 @@ export function verifiedPrior(row,aiSha,first=false){
  need(row&&hex(row.sha)&&sha(row.report)===row.sha&&hex(row.manifest_sha)&&sha(row.manifest)===row.manifest_sha,'SEQUENCE_PRIOR_SHA');
  const x=JSON.parse(row.report),m=JSON.parse(row.manifest),finished=new Date(row.finished_at).getTime();
  need(x.version===(first?FIRST_VERSION:VERSION)&&x.aiSha256===aiSha&&x.manifestSha256===row.manifest_sha&&m.aiSha256===aiSha&&Object.entries(m).every(([k,v])=>JSON.stringify(x[k])===JSON.stringify(v))&&row.status==='VERIFIED_ONE_UNIT'&&x.outcome?.status==='VERIFIED_ONE_UNIT'&&x.outcome.verifiedUnits===1&&x.workerInvoked===true&&x.executedTasks===1&&x.paidCalls===0&&x.noPaidCalls===true&&x.noTrading===true&&x.noPromotion===true&&Number.isFinite(finished),'SEQUENCE_PRIOR_POLICY');
- if(first)need(x.task==='adaptive_research'&&x.outcome.holdoutUsed===false&&hex(x.outcome.reportSha256),'SEQUENCE_FIRST_SCOPE');
- else need(Object.hasOwn(TASKS,x.task)&&hex(x.outcome.sourceSha256)&&x.ordinal===row.ordinal,'SEQUENCE_COLLECTION_SCOPE');
+ need(Object.hasOwn(TASKS,x.task),'SEQUENCE_TASK_SCOPE');
+ if(x.task==='adaptive_research')need(x.outcome.holdoutUsed===false&&hex(x.outcome.reportSha256),'SEQUENCE_FIRST_SCOPE');
+ else need(hex(x.outcome.sourceSha256)&&(first||x.outcome.receiptReadback===true),'SEQUENCE_COLLECTION_SCOPE');
+ if(!first)need(x.ordinal===row.ordinal,'SEQUENCE_ORDINAL');
  return {task:x.task,sha:row.sha,finished,ordinal:first?1:x.ordinal,previousReportSha256:x.previousReportSha256??null};
 }
 export function chooseNext({ai,obs,prior,live,storage,env=process.env}){
@@ -37,7 +41,7 @@ export function chooseNext({ai,obs,prior,live,storage,env=process.env}){
  const remaining={...ai,plan:{...ai.plan,plan:ai.plan.plan.slice(prior.length)}};
  const sim=simulateAdmission(obs,remaining,{rssBytes:live.rssBytes,storageWarning:storage.warning});
  if(sim.selected?.task!==task)return {status:'SEQUENCE_PRIORITY_NOT_READY',task};
- return {status:'ADMITTED',task,ordinal:prior.length+1,bounds:{limit:1,elapsedBudgetMs:45000},reevaluation:sim.decisions};
+ return {status:'ADMITTED',task,ordinal:prior.length+1,bounds:task==='adaptive_research'?{dispatchOnly:true,maxCases:1}:{limit:1,elapsedBudgetMs:45000},reevaluation:sim.decisions};
 }
 export async function runForemanSequence(db,{env=process.env,now=Date.now(),sample=resourceSample,workers={}}={}){
  const idle=status=>({status,executedTasks:0,paidCalls:0});
@@ -69,7 +73,7 @@ export async function runForemanSequence(db,{env=process.env,now=Date.now(),samp
  const decision=chooseNext({ai,obs,prior,live,storage,env});
  if(decision.status!=='ADMITTED')return {...decision,executedTasks:0,paidCalls:0};
  const {task,ordinal,bounds}=decision,spec=TASKS[task];
- const ready=await db.query("SELECT 1 FROM "+spec.table+" WHERE protocol=$1 AND attempts<5 AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now())) LIMIT 1",[spec.protocol]);
+ const ready=task==='adaptive_research'?await db.query("SELECT 1 FROM cj_adaptive_research WHERE source='Bitunix' AND timeframe=ANY($1::text[]) AND attempts<3 AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now())) LIMIT 1",[DISPATCH_TIMEFRAMES]):await db.query("SELECT 1 FROM "+spec.table+" WHERE protocol=$1 AND attempts<5 AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now())) LIMIT 1",[spec.protocol]);
  if(!ready.rowCount)return {...idle('SEQUENCE_NO_LIVE_WORK'),task};
  const manifest={version:VERSION,aiSha256:ai.sha,utcDay:day,ordinal,task,bounds,previousReportSha256:prior.at(-1).sha,observationSha256:o.sha,shadowSha256:sh.rows[0].sha,reevaluation:decision.reevaluation,live,storage,noPaidCalls:true,noScheduleChanges:true,noPromotion:true,noTrading:true};
  const body=JSON.stringify(manifest),digest=sha(body);
@@ -80,7 +84,8 @@ export async function runForemanSequence(db,{env=process.env,now=Date.now(),samp
   const check=await db.query("SELECT manifest,trim(manifest_sha256) AS sha,status FROM cj_l6_foreman_sequence WHERE utc_day=$1 AND ordinal=$2",[day,ordinal]);
   need(check.rowCount===1&&check.rows[0].status==='RESERVED'&&check.rows[0].sha===digest&&sha(check.rows[0].manifest)===digest,'SEQUENCE_MANIFEST_READBACK');
   invoked=true;const result=await (workers[task]??spec.worker)(db,bounds);outcome=summarizeWorker(task,result);
-  if(outcome.verifiedUnits===1){
+  if(outcome.verifiedUnits===1&&task==='adaptive_research')outcome=await verifyAdaptiveOutcome(db,outcome);
+  else if(outcome.verifiedUnits===1){
    need(hex(outcome.sourceSha256)&&Number.isSafeInteger(outcome.bars)&&outcome.bars>0,'SEQUENCE_SOURCE_PROOF');
    const item=result[spec.items][0];
    const proof=task==='bitunix_expansion'?await db.query("SELECT 1 FROM cj_historical_source_receipts WHERE raw_sha256=$1 AND symbol=$2 AND timeframe=$3 AND checked_bars=$4 AND status='VERIFIED_TWO_READS' LIMIT 1",[outcome.sourceSha256,item.symbol,item.timeframe,outcome.bars]):await db.query("SELECT 1 FROM cj_binance_um_receipts WHERE archive_key=$1 AND zip_sha256=$2 AND bars=$3",[item.key,outcome.sourceSha256,outcome.bars]);
