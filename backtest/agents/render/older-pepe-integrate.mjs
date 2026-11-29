@@ -6,6 +6,8 @@ import {stagePartial,VERSION as PARTIAL_VERSION} from './older-pepe-partial.mjs'
 import {extensionWindows,VERSION as OLDER_VERSION} from './older-history-worker.mjs';
 import {heldAnomalies,splitContiguous} from './historical-anomaly-registry.mjs';
 import {VERIFIED_INTERVALS} from '../research-batch.mjs';
+import {loadContiguousHistoricalWindow} from './historical-library.mjs';
+import {loadHistoricalPeriod} from './historical-period.mjs';
 import {storageState} from './storage-policy.mjs';
 export const VERSION='CJ_OLDER_PEPE_PARTIAL_INTEGRATION_V1';
 const sha=x=>createHash('sha256').update(x).digest('hex'),need=(v,m)=>{if(!v)throw Error(m)};
@@ -41,18 +43,26 @@ export async function runPepeIntegration(db,{env=process.env}={}){
    const holds=await heldAnomalies(c,{exchange:'BITUNIX',symbol:j.symbol,timeframe:j.timeframe,startMs:j.startMs,endMs:j.endMs});
    const {r,p,rows,segments}=replayApproved(x.report,x.sha,j,holds);need(r.id===x.partial_id,'PARTIAL_INTEGRATION_ID');
    const size=await c.query('SELECT pg_database_size(current_database())::bigint AS bytes');need(!storageState(Number(size.rows[0]?.bytes),undefined,2000000).warning,'PARTIAL_INTEGRATION_CAPACITY');
-   const ins=await c.query("INSERT INTO cj_historical_candles(symbol,timeframe,open_ms,open_price,high_price,low_price,close_price,volume,candle_sha256,original_source_sha256) SELECT $2,$3,v.open_ms,v.open,v.high,v.low,v.close,v.volume,v.candle_sha256,$4 FROM jsonb_to_recordset($1::jsonb) AS v(open_ms bigint,open double precision,high double precision,low double precision,close double precision,volume double precision,candle_sha256 text) ON CONFLICT(symbol,timeframe,open_ms) DO NOTHING",[JSON.stringify(rows),j.symbol,j.timeframe,r.rawSha256[0]]);
+   const ins=await c.query("INSERT INTO cj_historical_candles(symbol,timeframe,open_ms,open_price,high_price,low_price,close_price,volume,candle_sha256,original_source_sha256) SELECT $2,$3,v.open_ms,v.open,v.high,v.low,v.close,v.volume,v.candle_sha256,$4 FROM jsonb_to_recordset($1::jsonb) AS v(open_ms bigint,open double precision,high double precision,low double precision,close double precision,volume double precision,candle_sha256 text) ON CONFLICT(symbol,timeframe,open_ms) DO NOTHING RETURNING open_ms",[JSON.stringify(rows),j.symbol,j.timeframe,r.rawSha256[0]]);
    const got=await c.query("SELECT open_ms,open_price,high_price,low_price,close_price,volume,trim(candle_sha256) AS sha,trim(original_source_sha256) AS source FROM cj_historical_candles WHERE symbol=$1 AND timeframe=$2 AND open_ms>=$3 AND open_ms<$4 ORDER BY open_ms",[j.symbol,j.timeframe,j.startMs,j.endMs]);
    need(got.rowCount===478&&got.rows.every((v,i)=>Number(v.open_ms)===rows[i].open_ms&&v.sha===rows[i].candle_sha256&&v.source===r.rawSha256[0]&&sha(JSON.stringify([j.symbol,j.timeframe,Number(v.open_ms),...['open_price','high_price','low_price','close_price','volume'].map(k=>Number(v[k]))]))===v.sha),'PARTIAL_INTEGRATION_CANONICAL_READBACK');
    const receipts=[];
    for(let i=0;i<segments.length;i++){
     const s=p.segments[i],key='older-bitunix-partial|'+j.symbol+'|'+j.timeframe+'|'+s.startMs;
-    await c.query("INSERT INTO cj_historical_source_receipts(source_key,symbol,timeframe,start_ms,end_ms,raw_sha256,derived_sha256,checked_bars,inserted_bars,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'VERIFIED_PARTIAL_TWO_LAYOUTS')",[key,j.symbol,j.timeframe,s.startMs,s.endMs,r.rawSha256[0],s.sha256,s.bars,ins.rowCount===478?s.bars:0]);
+    await c.query("INSERT INTO cj_historical_source_receipts(source_key,symbol,timeframe,start_ms,end_ms,raw_sha256,derived_sha256,checked_bars,inserted_bars,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'VERIFIED_PARTIAL_TWO_LAYOUTS')",[key,j.symbol,j.timeframe,s.startMs,s.endMs,r.rawSha256[0],s.sha256,s.bars,ins.rows.filter(v=>Number(v.open_ms)>=s.startMs&&Number(v.open_ms)<s.endMs).length]);
     const rb=await c.query("SELECT trim(raw_sha256) AS raw,trim(derived_sha256) AS derived,checked_bars,status FROM cj_historical_source_receipts WHERE source_key=$1",[key]);need(rb.rowCount===1&&rb.rows[0].raw===r.rawSha256[0]&&rb.rows[0].derived===s.sha256&&Number(rb.rows[0].checked_bars)===s.bars&&rb.rows[0].status==='VERIFIED_PARTIAL_TWO_LAYOUTS','PARTIAL_INTEGRATION_RECEIPT');
     receipts.push({key,...s});
    }
+   for(const s of p.segments){
+    const a=await loadContiguousHistoricalWindow(c,{symbol:j.symbol,timeframe:j.timeframe,endMs:s.endMs,bars:s.bars});
+    const b=await loadHistoricalPeriod(c,{symbol:j.symbol,timeframe:j.timeframe,startMs:s.startMs,endMs:s.endMs});
+    need(a.candles.length===s.bars&&sha(JSON.stringify(a.candles))===s.sha256&&sha(JSON.stringify(b.candles))===s.sha256,'PARTIAL_INTEGRATION_REPLAY_SEGMENT');
+   }
+   for(const load of [()=>loadContiguousHistoricalWindow(c,{symbol:j.symbol,timeframe:j.timeframe,endMs:j.endMs,bars:j.bars}),()=>loadHistoricalPeriod(c,{symbol:j.symbol,timeframe:j.timeframe,startMs:j.startMs,endMs:j.endMs})]){
+    let blocked=false;try{await load();}catch(e){blocked=e.message==='HISTORICAL_REPLAY_REGISTERED_ANOMALY_HOLD';}need(blocked,'PARTIAL_INTEGRATION_GAP_GUARD_FAILED');
+   }
    // No complete-window receipt or status transition. The absent rows stay absent.
-   const report={version:VERSION,windowId:j.id,timeframe:j.timeframe,partialId:r.id,partialSha256:x.sha,acceptedSha256:p.acceptedSha256,verifiedBars:478,insertedBars:ins.rowCount,excluded:p.excluded,receipts,parentStatus:'BLOCKED',reservedForIndependentEvaluation:true,fullWindowBacktestAllowed:false,noSyntheticBars:true,noTrading:true};
+   const report={version:VERSION,windowId:j.id,timeframe:j.timeframe,partialId:r.id,partialSha256:x.sha,acceptedSha256:p.acceptedSha256,verifiedBars:478,insertedBars:ins.rowCount,excluded:p.excluded,receipts,parentStatus:'BLOCKED',reservedForIndependentEvaluation:true,segmentReadersVerified:true,fullWindowReplayBlockedByRegistry:true,fullWindowBacktestAllowed:false,noSyntheticBars:true,noTrading:true};
    const body=JSON.stringify(report),digest=sha(body);
    await c.query("INSERT INTO cj_older_pepe_integrations(window_id,partial_id,partial_sha256,report,report_sha256) VALUES($1,$2,$3,$4,$5)",[j.id,r.id,x.sha,body,digest]);
    const back=await c.query("SELECT report,trim(report_sha256) AS sha FROM cj_older_pepe_integrations WHERE window_id=$1",[j.id]);need(back.rowCount===1&&back.rows[0].sha===digest&&sha(back.rows[0].report)===digest,'PARTIAL_INTEGRATION_REPORT_READBACK');
