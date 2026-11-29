@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mergeRows,dailyJob} from './binance-gap-merge.mjs';
+import {compareScreen,probeScreen,REFERENCES} from './older-pepe-screen-probe.mjs';
+import {GAPS} from './older-pepe-gap-probe.mjs';
+const t=Date.UTC(2022,1,26),step=86400000,j={key:'monthly',symbol:'SOLUSDT',timeframe:'1d',startMs:t,endMs:t+3*step,bars:3,archiveStart:t,archiveEnd:t+3*step};
+const row=x=>[String(x),'10','11','9','10','4',String(x+step-1),'0','0','0','0','0'];
+test('exact official daily rows fill missing monthly days and maintain per-row lineage',()=>{const d=dailyJob(j,'2022-02-27'),e=dailyJob(j,'2022-02-28');const r=mergeRows(j,new Map([[t,row(t)]]),[{job:d,rows:new Map([[t+step,row(t+step)]])},{job:e,rows:new Map([[t+2*step,row(t+2*step)]])}]);assert.equal(r.recoveredBars,2);assert.equal(r.rows[1].sourceKey,d.key);assert.equal(r.rows[0].sourceKey,j.key);assert.equal(r.rows.length,3);assert.match(r.sequenceSha256,/^[a-f0-9]{64}$/);});
+test('remaining gaps and conflicting overlapping rows are rejected',()=>{assert.throws(()=>mergeRows(j,new Map([[t,row(t)]]),[]),/MERGE_REMAINING_GAP/);const d=dailyJob(j,'2022-02-26'),bad=row(t);bad[1]='9';assert.throws(()=>mergeRows(j,new Map([[t,row(t)]]),[{job:d,rows:new Map([[t,bad]])}]),/MERGE_OVERLAP_CONFLICT/);});
+test('screen OHLC comparison does not claim exact volume or timezone',()=>{const ref=REFERENCES['15m'],r=compareScreen({time:GAPS['15m'],...ref,volume:201560123},ref);assert.equal(r.ohlcMatches,4);assert.equal(r.roundedVolumeMatch,true);});
+test('screen probe requires repeatable OHLC match across two layouts',async()=>{const ref=REFERENCES['30m'],t=GAPS['30m']+3600000,r=await probeScreen('30m',{fetchPage:async()=>[{time:t,...ref,volume:134830000}]});assert.equal(r.exactRepeatableMatches.length,1);assert.equal(r.exactRepeatableMatches[0].time,t);assert.equal(r.noCanonicalWrites,true);assert.equal(r.classification,'UNIQUE_OHLC_MATCH_REQUIRES_TIMEZONE_CONFIRMATION');});
