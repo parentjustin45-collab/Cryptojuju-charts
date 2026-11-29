@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {replayApproved} from './older-pepe-integrate.mjs';
+import {assertOlderPepeNoHolds} from './historical-anomaly-registry.mjs';
+import {loadContiguousHistoricalWindow} from './historical-library.mjs';
+import {loadHistoricalPeriod} from './historical-period.mjs';
+const symbol='1000PEPEUSDT',timeframe='30m',step=1800000,t=Date.UTC(2024,4,19,2,30),startMs=t-200*step,endMs=t+280*step;
+const db={query:async(sql,params)=>{assert.match(sql,/cj_historical_anomalies/);assert.deepEqual(params,['BITUNIX',symbol,timeframe,startMs,endMs]);return {rows:[{open_ms:t,id:'hold',status:'HOLD_MANUAL_REVIEW'}]};}};
+test('reject any unapproved partial source SHA',()=>assert.throws(()=>replayApproved('{}','0'.repeat(64),{timeframe},[]),/PARTIAL_INTEGRATION_APPROVED_SHA/));
+test('both historical readers refuse registered gap before candle read',async()=>{await assert.rejects(loadHistoricalPeriod(db,{symbol,timeframe,startMs,endMs}),/HISTORICAL_REPLAY_REGISTERED_ANOMALY_HOLD/);await assert.rejects(loadContiguousHistoricalWindow(db,{symbol,timeframe,endMs,bars:480}),/HISTORICAL_REPLAY_REGISTERED_ANOMALY_HOLD/);});
+test('isolated range without holds is permitted by registry',async()=>{await assertOlderPepeNoHolds({query:async()=>({rows:[]})},{symbol,timeframe,startMs,endMs:t});});
+test('newer two-year core remains unchanged',async()=>{await assertOlderPepeNoHolds({query:async()=>{throw Error('unexpected DB query')}},{symbol,timeframe,startMs:Date.UTC(2024,10,24),endMs:Date.UTC(2025,0,1)});});
