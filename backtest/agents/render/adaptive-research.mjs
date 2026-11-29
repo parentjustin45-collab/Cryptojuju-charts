@@ -43,23 +43,28 @@ export function verifiedParent(row){
  const review=reviewResult(e.experiment);need(JSON.stringify(review)===JSON.stringify(e.review),'PARENT_REVIEW_MISMATCH');
  return {id,e,receipt,proposal:chooseHypothesis(p.channel,review,e.experiment)};
 }
-export async function runAdaptiveResearch(db){
+export const DISPATCH_TIMEFRAMES=Object.freeze(['1d','4h','1h']);
+export async function runAdaptiveResearch(db,{dispatchOnly=false}={}){
+ if(dispatchOnly!==true&&dispatchOnly!==false)throw Error('INVALID_ADAPTIVE_DISPATCH_MODE');
  if(process.memoryUsage().rss>350*1024*1024)return {status:'PAUSED_MEMORY'};
  const cap=await db.query('SELECT pg_database_size(current_database())::bigint AS bytes');if(storageState(Number(cap.rows[0]?.bytes)).warning)return {status:'PAUSED_STORAGE'};
  await initializeAdaptive(db);
- const q=await db.query("SELECT trim(p.id) AS id,p.report,trim(p.report_sha256) AS report_sha256 FROM cj_autonomous_experiments p LEFT JOIN cj_adaptive_research a ON a.parent_id=p.id WHERE p.protocol=$1 AND p.status='COMPLETED' AND a.id IS NULL ORDER BY p.priority LIMIT 8",[SPEC.version]);
  let proposed=0;
+ if(!dispatchOnly){
+ const q=await db.query("SELECT trim(p.id) AS id,p.report,trim(p.report_sha256) AS report_sha256 FROM cj_autonomous_experiments p LEFT JOIN cj_adaptive_research a ON a.parent_id=p.id WHERE p.protocol=$1 AND p.status='COMPLETED' AND a.id IS NULL ORDER BY p.priority LIMIT 8",[SPEC.version]);
  for(const row of q.rows){
   const parent=verifiedParent(row),{e,proposal}=parent,id=hash(JSON.stringify([VERSION,parent.id,row.report_sha256,proposal]));
   const save=await db.query("INSERT INTO cj_adaptive_research(id,parent_id,parent_sha256,source,symbol,timeframe,channel,proposal,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(parent_id) DO NOTHING",[id,parent.id,row.report_sha256,SOURCE,e.symbol,e.timeframe,e.channel,JSON.stringify(proposal),proposal.status==='HYPOTHESIS'?'PENDING':'SKIPPED']);
   proposed+=save.rowCount;
  }
+ }
  await db.query("UPDATE cj_adaptive_research SET status='BLOCKED',error='FINAL_LEASE_EXPIRED',lease_token=NULL,lease_until=NULL WHERE status='RUNNING' AND attempts>=3 AND lease_until<=now()");
- const token=randomUUID(),j=(await db.query("WITH next AS (SELECT id FROM cj_adaptive_research WHERE attempts<3 AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now())) ORDER BY updated_at,id FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE cj_adaptive_research a SET status='RUNNING',attempts=attempts+1,lease_token=$1,lease_until=now()+interval '15 minutes',updated_at=now() FROM next WHERE a.id=next.id RETURNING a.*",[token])).rows[0];
+ const token=randomUUID(),j=(await db.query("WITH next AS (SELECT id FROM cj_adaptive_research WHERE attempts<3 AND (NOT $2::boolean OR timeframe=ANY($3::text[])) AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now())) ORDER BY updated_at,id FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE cj_adaptive_research a SET status='RUNNING',attempts=attempts+1,lease_token=$1,lease_until=now()+interval '15 minutes',updated_at=now() FROM next WHERE a.id=next.id RETURNING a.*",[token,dispatchOnly,DISPATCH_TIMEFRAMES])).rows[0];
  if(!j)return {status:'NO_DUE_ADAPTIVE',proposed,counts:(await db.query("SELECT status,count(*)::int AS n FROM cj_adaptive_research GROUP BY status")).rows,noTrading:true};
  try{
   const p=(await db.query("SELECT trim(id) AS id,report,trim(report_sha256) AS report_sha256 FROM cj_autonomous_experiments WHERE id=$1 AND status='COMPLETED'",[j.parent_id])).rows[0],parent=verifiedParent(p);
   const {e,receipt,proposal}=parent;
+  if(dispatchOnly)need(DISPATCH_TIMEFRAMES.includes(j.timeframe)&&receipt.bars<=17520,'ADAPTIVE_DISPATCH_SCOPE');
   need(j.source===SOURCE&&j.symbol===e.symbol&&j.timeframe===e.timeframe&&j.channel===e.channel&&String(j.parent_sha256).trim()===p.report_sha256&&j.proposal===JSON.stringify(proposal)&&String(j.id).trim()===hash(JSON.stringify([VERSION,parent.id,p.report_sha256,proposal])),'PROPOSAL_MISMATCH');
   const target=historicalTargetFor(j.symbol,j.timeframe),src=await loadHistoricalPeriod(db,{symbol:j.symbol,timeframe:j.timeframe,...target});
   need(src.sequenceSha256===receipt.sourceSequenceSha256&&src.barCount===receipt.bars,'SOURCE_SHA_MISMATCH');
@@ -76,6 +81,6 @@ export async function runAdaptiveResearch(db){
   const body=JSON.stringify(evidence),cap=await db.query('SELECT pg_database_size(current_database())::bigint AS bytes');
   need(body.length<1000000&&!storageState(Number(cap.rows[0]?.bytes),undefined,Buffer.byteLength(body)).warning,'CAPACITY_GUARD');
   const saved=await db.query("UPDATE cj_adaptive_research SET status='COMPLETED',report=$3,report_sha256=$4,error=NULL,lease_token=NULL,lease_until=NULL,updated_at=now() WHERE id=$1 AND lease_token=$2 AND status='RUNNING' RETURNING id",[j.id,token,body,hash(body)]);
-  need(saved.rowCount===1,'LEASE_LOST');return {status:'COMPLETED',source:SOURCE,symbol:j.symbol,timeframe:j.timeframe,channel:j.channel,proposal,delta,decision,reportSha256:hash(body),prefixChecks:experiment.prefixChecks,noTrading:true};
+  need(saved.rowCount===1,'LEASE_LOST');return {status:'COMPLETED',jobId:String(j.id).trim(),source:SOURCE,symbol:j.symbol,timeframe:j.timeframe,channel:j.channel,proposal,delta,decision,reportSha256:hash(body),prefixChecks:experiment.prefixChecks,noTrading:true};
  }catch(e){const reason=String(e.message).slice(0,200);await db.query("UPDATE cj_adaptive_research SET status=CASE WHEN attempts>=3 THEN 'BLOCKED' ELSE 'RETRY' END,error=$3,lease_token=NULL,lease_until=now()+interval '1 hour',updated_at=now() WHERE id=$1 AND lease_token=$2",[j.id,token,reason]);return {status:'FAILED',reason,noTrading:true};}
 }
