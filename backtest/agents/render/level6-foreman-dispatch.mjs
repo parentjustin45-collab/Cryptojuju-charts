@@ -37,6 +37,7 @@ export function admit({obs,ai,shadow,live,storage,env=process.env}){
  if(ai?.sha!==cfg.approvedSha)return {status:'DISPATCH_PLAN_NOT_APPROVED'};
  if(shadow?.mode!=='VERIFIED_AI_PLAN_SHADOW'||shadow.aiReportSha256!==ai.sha||!shadow.selected)return {status:'DISPATCH_AWAITING_AI_SHADOW'};
  const task=shadow.selected.task;
+ if(env.CJ_L6_FOREMAN_RENEWAL_APPROVED==='1'&&task!==ai.plan.plan[0]?.task)return {status:'DISPATCH_RENEWAL_PRIORITY_NOT_READY',task};
  if(!Object.hasOwn(TASKS,task))return {status:'DISPATCH_TASK_NOT_IN_PILOT',task};
  if(env[TASKS[task].flag]!=='1')return {status:'DISPATCH_WORKER_DISABLED',task};
  if(live.status!=='NORMAL'||storage.warning||obs.pressure.status!=='NORMAL'||obs.storage.warning||live.rssBytes>=SHADOW_POLICY.maxRssBytes)return {status:'DISPATCH_RESOURCE_GUARD'};
@@ -55,6 +56,13 @@ export function summarizeWorker(task,result){
  if(items.length===0)return {status:'NO_WORK_CLAIMED',workerStatus:result.status,verifiedUnits:0};
  const x=items[0],verified=x.status==='VERIFIED';
  return {status:verified?'VERIFIED_ONE_UNIT':'WORKER_UNIT_NOT_VERIFIED',workerStatus:result.status,verifiedUnits:verified?1:0,bars:Number.isSafeInteger(x.bars)?x.bars:null,sourceSha256:verified?(x.sourceSha256??x.sha??null):null};
+}
+export async function verifyAdaptiveOutcome(db,outcome){
+   const a=await db.query("SELECT report,trim(report_sha256) AS sha FROM cj_adaptive_research WHERE id=$1 AND status='COMPLETED'",[outcome.jobId]);
+   need(a.rowCount===1&&a.rows[0].sha===outcome.reportSha256&&sha(a.rows[0].report)===a.rows[0].sha,'DISPATCH_ADAPTIVE_READBACK');
+   const x=JSON.parse(a.rows[0].report);
+   need(x.protocol===ADAPTIVE_VERSION&&x.source==='Bitunix'&&x.symbol===outcome.symbol&&x.timeframe===outcome.timeframe&&x.channel===outcome.channel&&x.decision===outcome.decision&&same(x.delta,outcome.delta)&&x.holdoutUsed===false&&x.noPromotion===true&&x.noTrading===true,'DISPATCH_ADAPTIVE_POLICY');
+   return {...outcome,holdoutUsed:false,noPromotion:true,noTrading:true};
 }
 export async function runApprovedDispatch(db,{env=process.env,now=Date.now(),sample=resourceSample,workers={}}={}){
  const cfg=configuration(env);if(cfg.status!=='READY')return {...cfg,executedTasks:0,paidCalls:0};
@@ -90,11 +98,7 @@ export async function runApprovedDispatch(db,{env=process.env,now=Date.now(),sam
   invoked=true;const result=await (workers[task]??spec.worker)(db,admission.bounds);
   outcome=summarizeWorker(task,result);
   if(task==='adaptive_research'&&outcome.verifiedUnits===1){
-   const a=await db.query("SELECT report,trim(report_sha256) AS sha FROM cj_adaptive_research WHERE id=$1 AND status='COMPLETED'",[outcome.jobId]);
-   need(a.rowCount===1&&a.rows[0].sha===outcome.reportSha256&&sha(a.rows[0].report)===a.rows[0].sha,'DISPATCH_ADAPTIVE_READBACK');
-   const x=JSON.parse(a.rows[0].report);
-   need(x.protocol===ADAPTIVE_VERSION&&x.source==='Bitunix'&&x.symbol===outcome.symbol&&x.timeframe===outcome.timeframe&&x.channel===outcome.channel&&x.decision===outcome.decision&&same(x.delta,outcome.delta)&&x.holdoutUsed===false&&x.noPromotion===true&&x.noTrading===true,'DISPATCH_ADAPTIVE_POLICY');
-   outcome={...outcome,holdoutUsed:false,noPromotion:true,noTrading:true};
+   outcome=await verifyAdaptiveOutcome(db,outcome);
   }
  }catch{outcome={status:'DISPATCH_UNCERTAIN_NO_RETRY',verifiedUnits:0};}
  const report={...manifest,manifestSha256:digest,outcome,workerInvoked:invoked,executedTasks:invoked?1:0,paidCalls:0};
