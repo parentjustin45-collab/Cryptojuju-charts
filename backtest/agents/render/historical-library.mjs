@@ -1,3 +1,4 @@
+import {assertOlderPepeNoHolds} from './historical-anomaly-registry.mjs';
 /*
  * CryptoJuju historical library bridge (DEV).
  * Archive -> verified, deduplicated, canonical PostgreSQL candles.
@@ -272,6 +273,7 @@ export async function loadContiguousHistoricalWindow(db,{symbol,timeframe,
   if(endMs%step!==0||endMs>Math.floor(Date.now()/step)*step)
     throw Error('HISTORICAL_REPLAY_WINDOW_NOT_CLOSED');
   const startMs=endMs-bars*step;
+  await assertOlderPepeNoHolds(db,{symbol,timeframe,startMs,endMs});
   const q=await db.query(
     'SELECT open_ms,open_price,high_price,low_price,close_price,volume,'+
     'trim(candle_sha256) AS fingerprint FROM cj_historical_candles '+
