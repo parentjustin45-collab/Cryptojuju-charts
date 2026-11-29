@@ -70,10 +70,15 @@ async function boundedFetch(url,max,fetchImpl){
  try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;insist(size<=max,'DOWNLOAD_LIMIT');parts.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});}
  return Buffer.concat(parts);
 }
-export async function downloadArchive(j,fetchImpl=fetch){
+export async function downloadArchiveBytes(j,fetchImpl=fetch){
  const url='https://data.binance.vision/'+j.key,check=(await boundedFetch(url+'.CHECKSUM',4096,fetchImpl)).toString().trim().split(/\s+/);
  insist(check.length===2&&check[1].replace(/^\*/,'')===j.key.split('/').at(-1)&&/^[a-f0-9]{64}$/i.test(check[0]),'CHECKSUM_FILE_INVALID');
  const zip=await boundedFetch(url,MAX_ZIP,fetchImpl),digest=check[0].toLowerCase();
+ insist(sha(zip)===digest&&(!j.expectedSha||j.expectedSha===digest),'ARCHIVE_SHA_MISMATCH');
+ return {zip,digest};
+}
+export async function downloadArchive(j,fetchImpl=fetch){
+ const {zip,digest}=await downloadArchiveBytes(j,fetchImpl);
  return {zip,digest,...parseArchive(j,zip,digest)};
 }
 export async function initBinance(db){
