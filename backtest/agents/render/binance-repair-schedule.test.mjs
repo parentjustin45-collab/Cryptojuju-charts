@@ -1,0 +1,10 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {SPECIALISTS} from './plan.mjs';
+import {repairSlot,runReservedBinanceRepair} from './binance-repair-schedule.mjs';
+const at=m=>new Date(Date.UTC(2026,10,29,16,m,31));
+const env={CJ_BINANCE_GAP_MERGE_ENABLED:'1',CJ_BINANCE_COMPOSITE_INTEGRATION_ENABLED:'1'};
+function fixture(){const claims=new Set(),writes=[],db={query:async(sql,args)=>{if(sql.startsWith('INSERT')){if(claims.has(args[0]))return {rowCount:0};claims.add(args[0]);return {rowCount:1};}if(sql.startsWith('UPDATE'))writes.push(JSON.parse(args[2]));return {rowCount:1};}};return {db,writes};}
+test('reserved minutes exclude every specialist start and share a ten minute bucket',()=>{for(const x of SPECIALISTS)assert.equal(repairSlot(at(x.minute)),null);for(let m=0;m<60;m+=10){assert.equal(repairSlot(at(m+2)),repairSlot(at(m+3)));assert.notEqual(repairSlot(at(m+2)),repairSlot(at((m+12)%60)));}});
+test('integration first, one bounded pair, no repeat on fallback',async()=>{const {db,writes}=fixture(),order=[];const opts={env,integrate:async()=>{order.push('integrate');return {status:'OK'};},merge:async()=>{order.push('merge');return {status:'OK'};}};assert.equal((await runReservedBinanceRepair(db,at(22),opts)).status,'REPAIR_SLOT_COMPLETE');assert.equal((await runReservedBinanceRepair(db,at(23),opts)).status,'REPAIR_SLOT_ALREADY_CLAIMED');assert.deepEqual(order,['integrate','merge']);assert.equal(writes.length,1);});
+test('fallback may claim missed preferred slot; errors do not suppress other task',async()=>{const {db,writes}=fixture();const r=await runReservedBinanceRepair(db,at(33),{env,integrate:async()=>{throw Error('TEST_FAILURE');},merge:async()=>({status:'OK'})});assert.equal(r.status,'REPAIR_SLOT_REVIEW');assert.equal(r.integration.reason,'TEST_FAILURE');assert.equal(r.merge.status,'OK');assert.equal(writes.length,1);});
+test('disabled or unreserved slot performs no database work',async()=>{const db={query:async()=>{throw Error('unexpected SQL');}};assert.equal(await runReservedBinanceRepair(db,at(24),{env}),null);assert.equal(await runReservedBinanceRepair(db,at(22),{env:{}}),null);});
