@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {inspectCsv} from './binance-gap-diagnostic.mjs';
+import {inspectFine,probeFine} from './older-pepe-fine-probe.mjs';
+import {GAPS} from './older-pepe-gap-probe.mjs';
+const step=900000,t=Date.UTC(2022,1,1),job={timeframe:'15m',archiveStart:t,archiveEnd:t+3*step,startMs:t,endMs:t+3*step,bars:3};
+const csvRow=time=>[time,10,11,9,10,4,time+step-1,0,0,0,0,0].join(',');
+test('monthly diagnostic identifies exact missing timestamps without filling',()=>{const r=inspectCsv(job,[csvRow(t),csvRow(t+2*step)].join('\n'));assert.deepEqual(r.missing,[t+step]);assert.equal(r.validTarget,2);assert.equal(r.issueCount,0);});
+test('duplicate and invalid OHLC are not accepted',()=>{const r=inspectCsv(job,[csvRow(t),csvRow(t),csvRow(t+step).replace(',10,11,9,10,',',10,8,9,10,')].join('\n'));assert.equal(r.issueCount,2);assert.deepEqual(r.missing,[t+step,t+2*step]);});
+const row=(time,volume=1)=>({time,open:10,high:11,low:9,close:10,volume});
+test('fine aggregate requires complete valid source',()=>{const r=inspectFine([row(t),row(t+60000)],t,t+120000,60000);assert.equal(r.complete,true);assert.equal(r.aggregate.volume,2);assert.equal(inspectFine([row(t)],t,t+120000,60000).aggregate,null);});
+test('1m and 5m agree but never insert a derived candle',async()=>{const r=await probeFine('15m',{fetchPage:async o=>{const s=o.interval==='1m'?60000:300000;return Array.from({length:o.limit},(_,i)=>row(o.startTime+i*s,s/60000))}});assert.equal(r.classification,'CONSISTENT_DERIVED_CANDIDATE_ONLY');assert.equal(r.noCanonicalWrites,true);assert.equal(r.derivedNotOriginal,true);});
+test('missing fine source and changing values cannot prove reconstruction',async()=>{const r=await probeFine('30m',{fetchPage:async()=>[]});assert.equal(r.classification,'NO_COMPLETE_REPEATABLE_FINE_SOURCE');assert.equal(r.crossResolutionAgreement,false);const t=GAPS['15m'];const q=await probeFine('15m',{fetchPage:async o=>{const s=o.interval==='1m'?60000:300000;return Array.from({length:o.limit},(_,i)=>row(o.startTime+i*s,o.startTime===t?1:2))}});assert.equal(q.crossResolutionAgreement,false);});
