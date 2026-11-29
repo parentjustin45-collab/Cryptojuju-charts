@@ -5,7 +5,8 @@
  */
 import {createHash} from 'node:crypto';
 import {gzipSync,gunzipSync} from 'node:zlib';
-import {planArchives,parseArchive,PROTOCOL as BINANCE_PROTOCOL} from './binance-library.mjs';
+import {planArchives,PROTOCOL as BINANCE_PROTOCOL} from './binance-library.mjs';
+import {replayCanonicalBinanceReceipt} from './binance-composite-integration.mjs';
 import {historicalTargetFor,loadHistoricalPeriod,expectedHistoricalBars} from './historical-period.mjs';
 import {studyContinuousHistoricalPeriod,studyMatchedExchangePeriod} from './historical-multiyear-replay.mjs';
 import {VERIFIED_INTERVALS} from '../research-batch.mjs';
@@ -39,9 +40,9 @@ export async function loadMatchedBinanceDaily(db,{symbol,startMs,endMs}){
  if(ready.rows.length!==keys.length)return {status:'AWAITING_BINANCE_ARCHIVES',verified:ready.rows.length,required:keys.length};
  const proofs=new Map();
  for(const j of jobs){
-  const q=await db.query("SELECT trim(r.zip_sha256) AS digest,trim(r.sequence_sha256) AS seq,r.zip_bytes,r.bars FROM cj_binance_um_receipts r JOIN cj_binance_um_archive_queue q USING(archive_key) WHERE q.archive_key=$1 AND q.status='VERIFIED' AND q.protocol=$2 AND q.symbol=$3 AND q.timeframe=$4 AND q.start_ms=$5 AND q.end_ms=$6 AND q.bars=$7",[j.key,BINANCE_PROTOCOL,symbol,timeframe,j.startMs,j.endMs,j.bars]);
+  const q=await db.query("SELECT trim(r.zip_sha256) AS digest,trim(r.sequence_sha256) AS seq,r.zip_bytes,r.bars,coalesce(to_jsonb(r)->>'receipt_kind','NATIVE_ZIP') AS receipt_kind FROM cj_binance_um_receipts r JOIN cj_binance_um_archive_queue q USING(archive_key) WHERE q.archive_key=$1 AND q.status='VERIFIED' AND q.protocol=$2 AND q.symbol=$3 AND q.timeframe=$4 AND q.start_ms=$5 AND q.end_ms=$6 AND q.bars=$7",[j.key,BINANCE_PROTOCOL,symbol,timeframe,j.startMs,j.endMs,j.bars]);
   need(q.rows.length===1,'BINANCE_RECEIPT_MISSING');const x=q.rows[0];
-  const parsed=parseArchive(j,x.zip_bytes,x.digest);
+  const parsed=await replayCanonicalBinanceReceipt(db,j,x);
   need(parsed.sequenceSha256===x.seq&&Number(x.bars)===j.bars,'BINANCE_RECEIPT_SEQUENCE');
   for(const row of parsed.rows)if(row.open_ms>=startMs&&row.open_ms<endMs){need(!proofs.has(row.open_ms),'BINANCE_DUPLICATE_ARCHIVE_ROW');proofs.set(row.open_ms,row.candle_sha256);}
  }
