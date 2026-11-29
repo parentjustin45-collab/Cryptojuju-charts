@@ -1,3 +1,4 @@
+import {assertOlderPepeNoHolds} from './historical-anomaly-registry.mjs';
 /* CryptoJuju multi-year verified PostgreSQL OHLC reader, DEV only.
  * Loads a continuous UTC range using bounded SQL pages. It never extrapolates
  * holes, changes historical values, or claims pre-listing coverage.
@@ -40,6 +41,7 @@ export async function loadHistoricalPeriod(db,{symbol,timeframe,
   if(!accepted(symbol,timeframe)||!Number.isInteger(pageSize)||
     pageSize<100||pageSize>5000)throw Error('INVALID_HISTORICAL_PERIOD_REQUEST');
   const count=expectedHistoricalBars({timeframe,startMs,endMs});
+  await assertOlderPepeNoHolds(db,{symbol,timeframe,startMs,endMs});
   const step=VERIFIED_INTERVALS[timeframe];
   if(endMs>Math.floor(Date.now()/step)*step)
     throw Error('HISTORICAL_PERIOD_NOT_FULLY_CLOSED');
