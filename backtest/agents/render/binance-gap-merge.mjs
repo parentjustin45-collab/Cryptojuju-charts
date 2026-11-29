@@ -8,7 +8,7 @@ import {storageState} from './storage-policy.mjs';
 export const VERSION='CJ_BINANCE_SOL_COMPOSITE_V1';
 const sha=x=>createHash('sha256').update(x).digest('hex'),need=(v,m)=>{if(!v)throw Error(m)};
 const iso=t=>new Date(t).toISOString().slice(0,10),DAY=86400000;
-function parse(j,source){
+export function parseCompositeSource(j,source){
  need(sha(source.zip)===source.digest&&(!j.expectedSha||j.expectedSha===source.digest),'MERGE_SOURCE_SHA');
  const csv=extractCsv(source.zip,j.key.split('/').at(-1).replace(/\.zip$/,'.csv'));
  const check=inspectCsv(j,csv);need(check.issueCount===0,'MERGE_INVALID_SOURCE');
@@ -45,11 +45,11 @@ export function mergeRows(j,monthly,daily){
 }
 export async function buildComposite(j,{fetchImpl=fetch,download=downloadArchiveBytes}={}){
  need(j.symbol==='SOLUSDT'&&/2022-(02|04)\.zip$/.test(j.key),'MERGE_SCOPE');
- const m=await download(j,fetchImpl),parsed=parse(j,m),dates=parsed.check.missingDays;
+ const m=await download(j,fetchImpl),parsed=parseCompositeSource(j,m),dates=parsed.check.missingDays;
  need(dates.length<=3,'MERGE_TOO_MANY_DAYS');
  const sources=[{job:j,...m}],daily=[];
  for(const date of dates){
-  const job=dailyJob(j,date),data=await download(job,fetchImpl),p=parse(job,data);need(p.check.missing.length===0,'MERGE_DAILY_INCOMPLETE');sources.push({job,...data});daily.push({job,rows:p.rows});
+  const job=dailyJob(j,date),data=await download(job,fetchImpl),p=parseCompositeSource(job,data);need(p.check.missing.length===0,'MERGE_DAILY_INCOMPLETE');sources.push({job,...data});daily.push({job,rows:p.rows});
  }
  const merged=mergeRows(j,parsed.rows,daily);
  return {sources,...merged};
@@ -78,7 +78,7 @@ export async function runBinanceGapMerge(db,{env=process.env,fetchImpl=fetch}={}
    for(const s of composite.sources)await c.query("INSERT INTO cj_binance_gap_composite_sources(id,source_key,zip_sha256,zip_bytes) VALUES($1,$2,$3,$4)",[id,s.job.key,s.digest,s.zip]);
    const read=await c.query("SELECT source_key,trim(zip_sha256) AS sha,zip_bytes FROM cj_binance_gap_composite_sources WHERE id=$1",[id]);
    need(read.rowCount===composite.sources.length,'MERGE_READBACK_COUNT');
-   const replay=composite.sources.map(s=>{const r=read.rows.find(v=>v.source_key===s.job.key);need(r&&r.sha===s.digest&&sha(r.zip_bytes)===r.sha,'MERGE_READBACK_SHA');return {job:s.job,...parse(s.job,{zip:r.zip_bytes,digest:r.sha})};});
+   const replay=composite.sources.map(s=>{const r=read.rows.find(v=>v.source_key===s.job.key);need(r&&r.sha===s.digest&&sha(r.zip_bytes)===r.sha,'MERGE_READBACK_SHA');return {job:s.job,...parseCompositeSource(s.job,{zip:r.zip_bytes,digest:r.sha})};});
    const again=mergeRows(j,replay[0].rows,replay.slice(1));
    need(again.sequenceSha256===composite.sequenceSha256&&JSON.stringify(again.rows)===JSON.stringify(composite.rows),'MERGE_REPLAY');
    const report={version:VERSION,id,key:j.key,status:'COMPOSITE_VERIFIED_STAGED',symbol:j.symbol,timeframe:j.timeframe,bars:j.bars,recoveredBars:again.recoveredBars,sequenceSha256:again.sequenceSha256,provenanceSha256:sha(JSON.stringify(again.rows.map(r=>[r.open_ms,r.sourceKey]))),sources:composite.sources.map(s=>({key:s.job.key,sha256:s.digest,bytes:s.zip.length})),noSyntheticBars:true,noCanonicalWrites:true,noRetryReset:true,noTrading:true};
