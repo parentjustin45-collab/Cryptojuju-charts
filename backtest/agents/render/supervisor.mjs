@@ -38,6 +38,7 @@ import {runForemanObservation} from './level6-foreman.mjs';
 import {dryRunForemanAi,runForemanAi} from './level6-foreman-ai.mjs';
 import {runDispatchShadow} from './level6-foreman-dispatch-shadow.mjs';
 import {runApprovedDispatch,configuration as dispatchConfiguration} from './level6-foreman-dispatch.mjs';
+import {runForemanSequence} from './level6-foreman-sequence.mjs';
 
 const ROOT=fileURLToPath(new URL('../../../',import.meta.url));
 const RESEARCH_SOURCE_COMMIT=(()=>{
@@ -472,6 +473,10 @@ export async function main(){
       if(process.env.CJ_L6_FOREMAN_DISPATCH_SHADOW_ENABLED==='1'&&r.completed.length===0&&[16,28,48].includes(new Date().getUTCMinutes())){
         try{console.log('CJ_L6_FOREMAN_DISPATCH_LIVE '+JSON.stringify(await runApprovedDispatch(db)));}
         catch(e){console.error('CJ_L6_FOREMAN_DISPATCH_LIVE_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'DISPATCH_LIVE_BLOCKED'));}
+      }
+      if(process.env.CJ_L6_FOREMAN_SEQUENCE_ENABLED==='1'&&r.completed.length===0&&[16,28,48].includes(new Date().getUTCMinutes())){
+        try{console.log('CJ_L6_FOREMAN_SEQUENCE '+JSON.stringify(await runForemanSequence(db)));}
+        catch(e){console.error('CJ_L6_FOREMAN_SEQUENCE_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'SEQUENCE_BLOCKED'));}
       }
       if(process.env.CJ_OLDER_PEPE_DIAGNOSTIC_ENABLED==='1'&&r.completed.length===0&&[6,36,46].includes(new Date().getUTCMinutes())){
         try{console.log('CJ_OLDER_PEPE_DIAGNOSTIC '+JSON.stringify(await runOlderDiagnostic(db)));}
