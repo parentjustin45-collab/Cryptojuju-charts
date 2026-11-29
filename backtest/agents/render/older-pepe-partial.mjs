@@ -16,7 +16,7 @@ const sha=x=>createHash('sha256').update(x).digest('hex'),need=(v,m)=>{if(!v)thr
 const fields=['open','high','low','close','volume'];
 const HUMAN={
  '30m':{timezone:'Reykjavik UTC+0',date:'2024-05-19',gap:'02:30',before:{time:'02:00',ohlc:[0.0095184,0.0095493,0.0094501,0.0095211],volumeDisplay:'886.69M',imageSha256:'5e79249ab8f4e3a0772316247a4369c055285ed4dcc238d40f920b11c4e3e231'},after:{time:'03:00',ohlc:[0.0095211,0.0095718,0.0094789,0.0094889],volumeDisplay:'164.73M',imageSha256:'e0f56096350c6cea8afb548f28a09331b47cb3babe2374a802b96c4a87f92444'},userReportedGap:true},
- '15m':{timezone:'Reykjavik UTC+0',date:'2024-05-30',gap:'16:15',before:{time:'16:00',ohlc:[0.0143390,0.0144143,0.0142544,0.0142601],volumeDisplay:'817.83M',imageSha256:'fe7558eb1b63c3c954097ce40070ece5f13c8a618f115448838b2823414b4591'},after:{time:'16:30',ohlc:[0.0142601,0.0144987,0.0143721,0.0143721],volumeDisplay:'102.08M',imageSha256:'ccc1dfb9cb6aef3922d6b0359f62fcac30ba7d5485e25198483ff54c9e318b6a'},userReportedGap:true}
+ '15m':{timezone:'Reykjavik UTC+0',date:'2024-05-30',gap:'16:15',before:{time:'16:00',ohlc:[0.0143390,0.0144143,0.0142544,0.0142601],volumeDisplay:'817.83M',imageSha256:'ccc1dfb9cb6aef3922d6b0359f62fcac30ba7d5485e25198483ff54c9e318b6a'},after:{time:'16:30',ohlc:[0.0142601,0.0144987,0.0143721,0.0143721],volumeDisplay:'102.08M',imageSha256:'fe7558eb1b63c3c954097ce40070ece5f13c8a618f115448838b2823414b4591'},userReportedGap:true}
 };
 function index(rows){
  const map=new Map(),duplicates=new Set();
