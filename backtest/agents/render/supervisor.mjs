@@ -21,6 +21,7 @@ import {runPepeGapProbe} from './older-pepe-gap-probe.mjs';
 import {runBinanceGapDiagnostic} from './binance-gap-diagnostic.mjs';
 import {runPepeFineProbe} from './older-pepe-fine-probe.mjs';
 import {runBinanceGapMerge} from './binance-gap-merge.mjs';
+import {repairSlot,runReservedBinanceRepair} from './binance-repair-schedule.mjs';
 import {runBinanceCompositeIntegration} from './binance-composite-integration.mjs';
 import {runPepeScreenProbe} from './older-pepe-screen-probe.mjs';
 import {runPepePartial} from './older-pepe-partial.mjs';
@@ -362,13 +363,23 @@ export async function main(){
     if(busy)return;
     busy=true;
     try {
-      const r=await runDueCycle(db,new Date(),{allowedIds});
+      const tickStarted=new Date();
+      const r=await runDueCycle(db,tickStarted,{allowedIds});
       lastCycle=r.slot;lastError=null;
       for(const outcome of r.completed){
         console.log('CJ_AGENT '+JSON.stringify(outcome));
         if(outcome.databaseBytes!==null)
           console.log('CJ_ARCHIVE_CAPACITY '+JSON.stringify({
             usedBytes:outcome.databaseBytes,warning:outcome.databaseWarning}));
+      }
+      if(repairSlot(tickStarted)&&(process.env.CJ_BINANCE_GAP_MERGE_ENABLED==='1'||process.env.CJ_BINANCE_COMPOSITE_INTEGRATION_ENABLED==='1')){
+        if(r.completed.length)console.log('CJ_BINANCE_REPAIR_SLOT_DEFERRED '+JSON.stringify({slot:repairSlot(tickStarted),reason:'SPECIALIST_CATCHUP',agents:r.completed.map(x=>x.agent)}));
+        else try{
+          const repair=await runReservedBinanceRepair(db,tickStarted,{merge:runBinanceGapMerge,integrate:runBinanceCompositeIntegration});
+          if(repair?.integration)console.log('CJ_BINANCE_COMPOSITE_INTEGRATION '+JSON.stringify(repair.integration));
+          if(repair?.merge)console.log('CJ_BINANCE_GAP_MERGE '+JSON.stringify(repair.merge));
+          if(repair)console.log('CJ_BINANCE_REPAIR_SLOT '+JSON.stringify(repair));
+        }catch(e){console.error('CJ_BINANCE_REPAIR_SLOT_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'REPAIR_SLOT_BLOCKED'));}
       }
       // Run the historical bridge ONLY once after an actual diagnostics slot.
       // Its failures cannot change prior agent statuses or the next hourly run.
@@ -517,10 +528,6 @@ export async function main(){
         }
       }
       if(r.completed.length===0&&[4,24,44].includes(new Date().getUTCMinutes())){
-        if(process.env.CJ_BINANCE_GAP_MERGE_ENABLED==='1'){
-          try{console.log('CJ_BINANCE_GAP_MERGE '+JSON.stringify(await runBinanceGapMerge(db)));}
-          catch(e){console.error('CJ_BINANCE_GAP_MERGE_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'MERGE_BLOCKED'));}
-        }
         if(process.env.CJ_OLDER_PEPE_SCREEN_PROBE_ENABLED==='1'){
           try{console.log('CJ_OLDER_PEPE_SCREEN_PROBE '+JSON.stringify(await runPepeScreenProbe(db)));}
           catch(e){console.error('CJ_OLDER_PEPE_SCREEN_PROBE_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'SCREEN_BLOCKED'));}
@@ -533,10 +540,6 @@ export async function main(){
       if(process.env.CJ_OLDER_PEPE_INTEGRATION_ENABLED==='1'&&r.completed.length===0&&[5,25,45].includes(new Date().getUTCMinutes())){
         try{console.log('CJ_OLDER_PEPE_INTEGRATION '+JSON.stringify(await runPepeIntegration(db)));}
         catch(e){console.error('CJ_OLDER_PEPE_INTEGRATION_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'PARTIAL_INTEGRATION_BLOCKED'));}
-      }
-      if(process.env.CJ_BINANCE_COMPOSITE_INTEGRATION_ENABLED==='1'&&r.completed.length===0&&[4,14,24,34,44,54].includes(new Date().getUTCMinutes())){
-        try{console.log('CJ_BINANCE_COMPOSITE_INTEGRATION '+JSON.stringify(await runBinanceCompositeIntegration(db)));}
-        catch(e){console.error('CJ_BINANCE_COMPOSITE_INTEGRATION_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'COMPOSITE_INTEGRATION_BLOCKED'));}
       }
       // Separate source, staggered between specialist slots; one busy gate.
       if(process.env.CJ_BINANCE_ARCHIVES_ENABLED==='1' && r.completed.length===0 && new Date().getUTCMinutes()%10===7){
