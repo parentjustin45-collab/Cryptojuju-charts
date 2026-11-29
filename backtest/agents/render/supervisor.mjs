@@ -18,6 +18,8 @@ import {runOlderHistoryBatch} from './older-history-worker.mjs';
 import {runOlderDiagnostic} from './older-history-diagnostic.mjs';
 import {runPepeAnchorRecovery} from './older-pepe-anchor-recovery.mjs';
 import {runPepeGapProbe} from './older-pepe-gap-probe.mjs';
+import {runBinanceGapDiagnostic} from './binance-gap-diagnostic.mjs';
+import {runPepeFineProbe} from './older-pepe-fine-probe.mjs';
 import {dryRunLlm,runLlmResearch} from './llm-research.mjs';
 import {runLevel5Pilot} from './level5-vector-diagnostic.mjs';
 import {runStructuredExecution} from './level5-structured-execution.mjs';
@@ -499,6 +501,16 @@ export async function main(){
         try{console.log('CJ_OLDER_PEPE_GAP_PROBE '+JSON.stringify(await runPepeGapProbe(db)));}
         catch(e){console.error('CJ_OLDER_PEPE_GAP_PROBE_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'PEPE_GAP_PROBE_BLOCKED'));}
       }
+      if(r.completed.length===0&&[6,36,46].includes(new Date().getUTCMinutes())){
+        if(process.env.CJ_BINANCE_GAP_DIAGNOSTIC_ENABLED==='1'){
+          try{console.log('CJ_BINANCE_GAP_DIAGNOSTIC '+JSON.stringify(await runBinanceGapDiagnostic(db)));}
+          catch(e){console.error('CJ_BINANCE_GAP_DIAGNOSTIC_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'BINANCE_GAP_DIAGNOSTIC_BLOCKED'));}
+        }
+        if(process.env.CJ_OLDER_PEPE_FINE_PROBE_ENABLED==='1'){
+          try{console.log('CJ_OLDER_PEPE_FINE_PROBE '+JSON.stringify(await runPepeFineProbe(db)));}
+          catch(e){console.error('CJ_OLDER_PEPE_FINE_PROBE_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'PEPE_FINE_PROBE_BLOCKED'));}
+        }
+      }
       // Separate source, staggered between specialist slots; one busy gate.
       if(process.env.CJ_BINANCE_ARCHIVES_ENABLED==='1' && r.completed.length===0 && new Date().getUTCMinutes()%10===7){
         try{console.log('CJ_BINANCE_ARCHIVES '+JSON.stringify(await runBinanceBatch(db)));}
@@ -692,6 +704,14 @@ export async function main(){
     busy=true;
     try{console.log('CJ_L6_FOREMAN_RENEWAL_BOOTSTRAP '+JSON.stringify(await inspectRenewal(db)));}
     catch(e){console.error('CJ_L6_FOREMAN_RENEWAL_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'RENEWAL_BLOCKED'));}
+    finally{busy=false;}
+  }
+  if(!busy&&(process.env.CJ_BINANCE_GAP_DIAGNOSTIC_ENABLED==='1'||process.env.CJ_OLDER_PEPE_FINE_PROBE_ENABLED==='1')){
+    busy=true;
+    try{
+      if(process.env.CJ_BINANCE_GAP_DIAGNOSTIC_ENABLED==='1')console.log('CJ_BINANCE_GAP_DIAGNOSTIC_BOOTSTRAP '+JSON.stringify(await runBinanceGapDiagnostic(db)));
+      if(process.env.CJ_OLDER_PEPE_FINE_PROBE_ENABLED==='1')console.log('CJ_OLDER_PEPE_FINE_PROBE_BOOTSTRAP '+JSON.stringify(await runPepeFineProbe(db)));
+    }catch(e){console.error('CJ_HISTORICAL_GAP_DIAGNOSTIC_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'HISTORICAL_GAP_DIAGNOSTIC_BLOCKED'));}
     finally{busy=false;}
   }
   const stop=async()=>{clearInterval(timer);http?.close();await db.end();};
