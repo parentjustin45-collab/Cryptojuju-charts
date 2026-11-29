@@ -39,6 +39,7 @@ import {dryRunForemanAi,runForemanAi} from './level6-foreman-ai.mjs';
 import {runDispatchShadow} from './level6-foreman-dispatch-shadow.mjs';
 import {runApprovedDispatch,configuration as dispatchConfiguration} from './level6-foreman-dispatch.mjs';
 import {runForemanSequence} from './level6-foreman-sequence.mjs';
+import {inspectRenewal,runRenewalAi,renewalDispatchEnvironment} from './level6-foreman-renewal.mjs';
 
 const ROOT=fileURLToPath(new URL('../../../',import.meta.url));
 const RESEARCH_SOURCE_COMMIT=(()=>{
@@ -461,7 +462,7 @@ export async function main(){
         catch(e){console.error('CJ_L6_FOREMAN_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'FOREMAN_OBSERVATION_BLOCKED'));}
       }
       if(process.env.CJ_L6_FOREMAN_AI_ENABLED==='1'&&r.completed.length===0&&new Date().getUTCMinutes()===9){
-        try{console.log('CJ_L6_FOREMAN_AI '+JSON.stringify(await runForemanAi(db)));}
+        try{console.log('CJ_L6_FOREMAN_AI '+JSON.stringify(await runRenewalAi(db)));}
         catch(e){console.error('CJ_L6_FOREMAN_AI_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'FOREMAN_AI_BLOCKED'));}
       }
       if(process.env.CJ_L6_FOREMAN_DISPATCH_SHADOW_ENABLED==='1'&&r.completed.length===0&&[16,28,48].includes(new Date().getUTCMinutes())){
@@ -471,11 +472,19 @@ export async function main(){
       // Phase B requires a separately approved exact AI result SHA and an explicit enable flag.
       // Same busy gate and idle slots, no fallback to deterministic ranking.
       if(process.env.CJ_L6_FOREMAN_DISPATCH_SHADOW_ENABLED==='1'&&r.completed.length===0&&[16,28,48].includes(new Date().getUTCMinutes())){
-        try{console.log('CJ_L6_FOREMAN_DISPATCH_LIVE '+JSON.stringify(await runApprovedDispatch(db)));}
+        try{
+          const renewal=await renewalDispatchEnvironment(db);
+          const {env,...receipt}=renewal;
+          if(process.env.CJ_L6_FOREMAN_RENEWAL_ENABLED==='1')console.log('CJ_L6_FOREMAN_RENEWAL_APPROVAL '+JSON.stringify(receipt));
+          console.log('CJ_L6_FOREMAN_DISPATCH_LIVE '+JSON.stringify(await runApprovedDispatch(db,{env})));
+        }
         catch(e){console.error('CJ_L6_FOREMAN_DISPATCH_LIVE_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'DISPATCH_LIVE_BLOCKED'));}
       }
       if(process.env.CJ_L6_FOREMAN_SEQUENCE_ENABLED==='1'&&r.completed.length===0&&[16,28,48].includes(new Date().getUTCMinutes())){
-        try{console.log('CJ_L6_FOREMAN_SEQUENCE '+JSON.stringify(await runForemanSequence(db)));}
+        try{
+          const {env}=await renewalDispatchEnvironment(db);
+          console.log('CJ_L6_FOREMAN_SEQUENCE '+JSON.stringify(await runForemanSequence(db,{env})));
+        }
         catch(e){console.error('CJ_L6_FOREMAN_SEQUENCE_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'SEQUENCE_BLOCKED'));}
       }
       if(process.env.CJ_OLDER_PEPE_DIAGNOSTIC_ENABLED==='1'&&r.completed.length===0&&[6,36,46].includes(new Date().getUTCMinutes())){
@@ -677,6 +686,12 @@ export async function main(){
     busy=true;
     try{console.log('CJ_OLDER_PEPE_GAP_PROBE_BOOTSTRAP '+JSON.stringify(await runPepeGapProbe(db)));}
     catch(e){console.error('CJ_OLDER_PEPE_GAP_PROBE_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'PEPE_GAP_PROBE_BLOCKED'));}
+    finally{busy=false;}
+  }
+  if(process.env.CJ_L6_FOREMAN_RENEWAL_ENABLED==='1'&&!busy){
+    busy=true;
+    try{console.log('CJ_L6_FOREMAN_RENEWAL_BOOTSTRAP '+JSON.stringify(await inspectRenewal(db)));}
+    catch(e){console.error('CJ_L6_FOREMAN_RENEWAL_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'RENEWAL_BLOCKED'));}
     finally{busy=false;}
   }
   const stop=async()=>{clearInterval(timer);http?.close();await db.end();};
