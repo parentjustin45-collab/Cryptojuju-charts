@@ -29,3 +29,11 @@ export function splitContiguous(rows,step){
  for(const r of rows){if(current.length&&r.time!==current.at(-1).time+step){out.push(current);current=[];}current.push(r);}
  if(current.length)out.push(current);return out;
 }
+
+/* Explicit guard for the approved older PEPE scope; all other existing readers
+ * retain their strict chronology/count guards. Broader adoption is separate. */
+export async function assertOlderPepeNoHolds(db,{symbol,timeframe,startMs,endMs}){
+ if(symbol!=='1000PEPEUSDT'||!['15m','30m'].includes(timeframe)||startMs>=Date.UTC(2024,10,24))return;
+ const holds=await heldAnomalies(db,{exchange:'BITUNIX',symbol,timeframe,startMs,endMs});
+ if(holds.length)throw Error('HISTORICAL_REPLAY_REGISTERED_ANOMALY_HOLD');
+}
