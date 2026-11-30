@@ -24,7 +24,7 @@ function sma(s,x,n,skip){
 const sm=()=>({q:[],sum:0});
 function stoch(a,flat){if(!a.every(valid))return null;const lo=Math.min(...a),hi=Math.max(...a);return hi===lo?flat?50:null:100*(a.at(-1)-lo)/(hi-lo);}
 const evt=(time,side,tag)=>({time,side,tag});
-export function createStreamingReplay({priceStep,intervalMs,includeTrace=false}){
+export function createStreamingReplay({priceStep,intervalMs,includeTrace=false,includeState=false}){
  need(valid(priceStep)&&priceStep>0&&Number.isSafeInteger(intervalMs)&&intervalMs>0,'BAD_CONFIG');
  let i=0,prev=null;
  const v={tr:[],vol:[],spread:[],atr:null,dir:0,entry:null};
@@ -48,6 +48,7 @@ export function createStreamingReplay({priceStep,intervalMs,includeTrace=false})
   const av=i>=19?mean(v.vol):null,as=i>=19?mean(v.spread):null;
   const common=Number(av>0&&vol/av>=1.5)+Number(as>0&&vol*range/as>=1.5)+Number(Math.abs(cl-o)/range>=.6)+Number(v.atr!==null&&range>=v.atr*.8);
   const bull=cl>o&&common+Number((cl-l)/range>=.7)>=4,bear=cl<o&&common+Number((h-cl)/range>=.7)>=4;
+  const priorDirection=v.dir;
   let vs=null,exit=null,closedTradeReturnPct=null;
   if(bull&&v.dir!==1){if(v.dir===-1){exit='short';closedTradeReturnPct=100*(v.entry-cl)/v.entry;}v.dir=1;v.entry=cl;vs='long';}
   else if(bear&&v.dir!==-1){if(v.dir===1){exit='long';closedTradeReturnPct=100*(cl-v.entry)/v.entry;}v.dir=-1;v.entry=cl;vs='short';}
@@ -69,12 +70,14 @@ export function createStreamingReplay({priceStep,intervalMs,includeTrace=false})
   const mup=valid(comp)&&valid(m.prior)&&m.prior<=30&&comp>30,mdn=valid(comp)&&valid(m.prior)&&m.prior>=70&&comp<70;
   if(mup&&mf>ml)emit('momentum','long','momentum_fusion');
   if(mdn&&mf<ml)emit('momentum','short','momentum_fusion');
+  const priorComposite=m.prior;
   m.prior=comp;
   // Cipher: exact recursive EMA and rolling SMA state.
   const ap=(h+l+cl)/3,esa=ema(c,'esa',ap,10),dev=ema(c,'dev',Math.abs(ap-esa),10),ci=dev!==0?(ap-esa)/(.015*dev):0;
   const wt1=ema(c,'wt1',ci,21),wt2=sma(c.sma,wt1,4,true);
   const ready=[wt1,wt2,c.prev1,c.prev2].every(valid),cu=ready&&wt1>wt2&&c.prev1<=c.prev2,cd=ready&&wt1<wt2&&c.prev1>=c.prev2;
   if(cu||cd)emit('cipher',cu?'long':'short','cj_cipher_wt');
+  const priorWt1=c.prev1,priorWt2=c.prev2;
   c.prev1=wt1;c.prev2=wt2;
   // Frank: distinct RSI flat convention, SMA of consecutive valid values.
   const fr=rsi(f.r,cl,pc,i,10,false);push(f.rsi,fr,10);
@@ -87,6 +90,7 @@ export function createStreamingReplay({priceStep,intervalMs,includeTrace=false})
    if(buy&&ef>es)emit('frank_cross','long','frank_cross_webapp');
    if(sell&&ef<es)emit('frank_cross','short','frank_cross_webapp');
   }
+  const priorOsc=f.prior;
   f.prior=trend;f.priorK=k;push(f.piv,{time,low:l,high:h,osc:trend},5);
   if(f.piv.length===5){const cur=f.piv[2];
    for(const [field,side,arr] of [['low','long',f.lows],['high','short',f.highs]]){
@@ -102,7 +106,7 @@ export function createStreamingReplay({priceStep,intervalMs,includeTrace=false})
   }
   prev={time,close:cl};i++;
   for(const ch of CHANNELS)for(const e of events[ch]){counts[ch]++;hashes[ch].update(JSON.stringify(e)+'\n');}
-  return {...(includeTrace?{trace:{common,rangeAtr:v.atr>0?range/v.atr:null,volumeRatio:av>0?vol/av:null,spreadRatio:as>0?vol*range/as:null,bullStrength:(cl-l)/range,bearStrength:(h-cl)/range,mup,mdn}}:{}),events,vector:{time,bullishVector:bull,bearishVector:bear,signal:vs,exit,direction:v.dir,closedTradeReturnPct},speed:{time,color,volumePercent,speedPercent,closed:true},momentum:{rsi:mr,stochRsi:ms,momentumRank:rank,composite:comp,emaFast:mf,emaSlow:ml},cipher:{hlc3:ap,esa,deviation:dev,ci,wt1,wt2},frank:{oscillator:trend,slow,k,d}};
+  return {...(includeState?{state:{priorDirection,bodyRatio:Math.abs(cl-o)/range,common,rangeAtr:v.atr>0?range/v.atr:null,volumeRatio:av>0?vol/av:null,spreadRatio:as>0?vol*range/as:null,bullStrength:(cl-l)/range,bearStrength:(h-cl)/range,priorComposite,mup,mdn,priorWt1,priorWt2,cu,cd,fr,fs,fm,ef,es,priorOsc}}:{}),...(includeTrace?{trace:{common,rangeAtr:v.atr>0?range/v.atr:null,volumeRatio:av>0?vol/av:null,spreadRatio:as>0?vol*range/as:null,bullStrength:(cl-l)/range,bearStrength:(h-cl)/range,mup,mdn}}:{}),events,vector:{time,bullishVector:bull,bearishVector:bear,signal:vs,exit,direction:v.dir,closedTradeReturnPct},speed:{time,color,volumePercent,speedPercent,closed:true},momentum:{rsi:mr,stochRsi:ms,momentumRank:rank,composite:comp,emaFast:mf,emaSlow:ml},cipher:{hlc3:ap,esa,deviation:dev,ci,wt1,wt2},frank:{oscillator:trend,slow,k,d}};
  }
  return {consume,consumePage(bars,onRow){need(Array.isArray(bars),'BAD_PAGE');for(const b of bars){const out=consume(b);onRow?.(out,b);}},finish(){need(!sealed&&i>0,'EMPTY_OR_FINISHED');sealed=true;return {version:VERSION,bars:i,lastTime:prev.time,counts:{...counts},eventSha256:Object.fromEntries(CHANNELS.map(k=>[k,hashes[k].digest('hex')])),stateWindowSizes:{price:history.length,vector:v.vol.length,momentum:m.mom.length,frankPivots:f.lows.length+f.highs.length},noTrading:true};}};
 }
