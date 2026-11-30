@@ -49,6 +49,9 @@ import {runDispatchShadow} from './level6-foreman-dispatch-shadow.mjs';
 import {runApprovedDispatch,configuration as dispatchConfiguration} from './level6-foreman-dispatch.mjs';
 import {runForemanSequence} from './level6-foreman-sequence.mjs';
 import {inspectRenewal,runRenewalAi,renewalDispatchEnvironment} from './level6-foreman-renewal.mjs';
+import {inspectRecurring,runRecurringAi,recurringDispatchEnvironment} from './level6-foreman-recurring.mjs';
+const recurringEnabled=()=>process.env.CJ_L6_FOREMAN_RECURRING_ENABLED==='1';
+const renewalEnv=db=>recurringEnabled()?recurringDispatchEnvironment(db):renewalDispatchEnvironment(db);
 
 const ROOT=fileURLToPath(new URL('../../../',import.meta.url));
 const RESEARCH_SOURCE_COMMIT=(()=>{
@@ -488,7 +491,7 @@ export async function main(){
         catch(e){console.error('CJ_L6_FOREMAN_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'FOREMAN_OBSERVATION_BLOCKED'));}
       }
       if(process.env.CJ_L6_FOREMAN_AI_ENABLED==='1'&&r.completed.length===0&&new Date().getUTCMinutes()===9){
-        try{console.log('CJ_L6_FOREMAN_AI '+JSON.stringify(await runRenewalAi(db)));}
+        try{console.log('CJ_L6_FOREMAN_AI '+JSON.stringify(await (recurringEnabled()?runRecurringAi(db):runRenewalAi(db))));}
         catch(e){console.error('CJ_L6_FOREMAN_AI_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'FOREMAN_AI_BLOCKED'));}
       }
       if(process.env.CJ_L6_FOREMAN_DISPATCH_SHADOW_ENABLED==='1'&&r.completed.length===0&&[16,28,48].includes(new Date().getUTCMinutes())){
@@ -499,7 +502,7 @@ export async function main(){
       // Same busy gate and idle slots, no fallback to deterministic ranking.
       if(process.env.CJ_L6_FOREMAN_DISPATCH_SHADOW_ENABLED==='1'&&r.completed.length===0&&[16,28,48].includes(new Date().getUTCMinutes())){
         try{
-          const renewal=await renewalDispatchEnvironment(db);
+          const renewal=await renewalEnv(db);
           const {env,...receipt}=renewal;
           if(process.env.CJ_L6_FOREMAN_RENEWAL_ENABLED==='1')console.log('CJ_L6_FOREMAN_RENEWAL_APPROVAL '+JSON.stringify(receipt));
           console.log('CJ_L6_FOREMAN_DISPATCH_LIVE '+JSON.stringify(await runApprovedDispatch(db,{env})));
@@ -508,7 +511,7 @@ export async function main(){
       }
       if(process.env.CJ_L6_FOREMAN_SEQUENCE_ENABLED==='1'&&r.completed.length===0&&[16,28,48].includes(new Date().getUTCMinutes())){
         try{
-          const {env}=await renewalDispatchEnvironment(db);
+          const {env}=await renewalEnv(db);
           console.log('CJ_L6_FOREMAN_SEQUENCE '+JSON.stringify(await runForemanSequence(db,{env})));
         }
         catch(e){console.error('CJ_L6_FOREMAN_SEQUENCE_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'SEQUENCE_BLOCKED'));}
@@ -740,7 +743,7 @@ export async function main(){
   }
   if(process.env.CJ_L6_FOREMAN_RENEWAL_ENABLED==='1'&&!busy){
     busy=true;
-    try{console.log('CJ_L6_FOREMAN_RENEWAL_BOOTSTRAP '+JSON.stringify(await inspectRenewal(db)));}
+    try{console.log('CJ_L6_FOREMAN_RENEWAL_BOOTSTRAP '+JSON.stringify(await (recurringEnabled()?inspectRecurring(db):inspectRenewal(db))));}
     catch(e){console.error('CJ_L6_FOREMAN_RENEWAL_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'RENEWAL_BLOCKED'));}
     finally{busy=false;}
   }
