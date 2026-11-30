@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';import {gzipSync} from 'node:zlib';import {readFile,writeFile} from 'node:fs/promises';import pg from 'pg';
+import {createHash} from 'node:crypto';import {gzipSync,gunzipSync} from 'node:zlib';import {readFile,writeFile} from 'node:fs/promises';import pg from 'pg';
 import {auditPlan,VERSION as AUDIT} from './historical-integrity-audit.mjs';
 import {marketPlan} from './historical-segmented-input.mjs';
 import {historicalTargetFor} from './historical-period.mjs';
@@ -7,7 +7,7 @@ import {prepareSegmentMissionPlan,runSegmentMissionTick} from './historical-segm
 import {verifyCachedStreamReport} from './historical-segmented-stream-archive.mjs';
 import {buildAuditedSegmentManifest} from './historical-segmented-input.mjs';
 const sha=x=>createHash('sha256').update(x).digest('hex'),symbol='BTCUSDT',timeframe='1d';
-const flags={CJ_SEGMENT_STREAM_MISSIONS_ENABLED:'1',CJ_HISTORICAL_SEGMENT_STREAM_ARCHIVE_ENABLED:'1',CJ_HISTORICAL_SEGMENT_STREAM_ENABLED:'1',CJ_HISTORICAL_SEGMENTED_INPUT_ENABLED:'1',CJ_HISTORICAL_SEGMENT_FROZEN_ENABLED:'1'};
+const flags={CJ_SEGMENT_STREAM_MISSIONS_ENABLED:'1',CJ_HISTORICAL_SEGMENT_STREAM_ARCHIVE_ENABLED:'1',CJ_HISTORICAL_SEGMENT_STREAM_ENABLED:'1',CJ_HISTORICAL_SEGMENTED_INPUT_ENABLED:'1',CJ_HISTORICAL_SEGMENT_FROZEN_ENABLED:'1',CJ_HISTORICAL_SEGMENT_STATE_DETAIL_ENABLED:'1'};
 test('read-only proposal respects input disabled and incomplete audit before writing',async()=>{
  const no={query(){throw Error('unexpected query')}};
  assert.equal((await prepareSegmentMissionPlan(no,{env:{}})).status,'SEGMENT_INPUT_DISABLED');
@@ -43,16 +43,41 @@ test('isolated full pilot: real frozen plan shape, synthetic receipts and bars, 
   const pre=await prepareSegmentMissionPlan(pool,{env:flags});assert.equal(pre.status,'MISSION_PLAN_PREPARED_NOT_APPROVED');assert.equal(pre.planSha256,sha(pre.plan));assert.equal(pre.precision.priceStep,.01);
   const tables=await pool.query("SELECT to_regclass('cj_segment_stream_missions') AS queue,to_regclass('cj_segmented_historical_reports') AS archive");assert.equal(tables.rows[0].queue,null);assert.equal(tables.rows[0].archive,null);
   const env={...flags,CJ_SEGMENT_STREAM_MISSION_PLAN:pre.plan,CJ_SEGMENT_STREAM_MISSION_APPROVED_SHA:pre.planSha256};
-  const first=await runSegmentMissionTick(pool,new Date('2026-11-30T17:15:00Z'),{env});
-  assert.equal(first.status,'COMPLETED');assert.equal(first.archiveId,pre.archiveId);assert.equal(first.paidCalls,0);
+  assert.deepEqual(pre.requiredArtifacts,['FROZEN_REPORT','STATE_DETAIL_INDEX']);
+  // Deliberately interrupt only the detail stage in this disposable fixture.
+  // The parent must have committed; the mission must not be COMPLETED.
+  let stopped=0;
+  const interrupted={query:(...a)=>pool.query(...a),connect:async()=>{
+   const c=await pool.connect();
+   return {query:(sql,args)=>{
+    if(sql.includes('INSERT INTO cj_segmented_historical_reports')&&String(args?.[1]).includes('CJ_SEGMENT_STATE_DETAIL_V1')){stopped++;throw Error('TEST_DETAIL_INTERRUPTED');}
+    return c.query(sql,args);
+   },release:()=>c.release()};
+  }};
+  const partial=await runSegmentMissionTick(interrupted,new Date('2026-11-30T17:15:00Z'),{env});
+  assert.equal(partial.status,'RETRY');assert.equal(stopped,1);
+  assert.equal(Number((await pool.query('SELECT count(*) AS n FROM cj_segmented_historical_reports')).rows[0].n),1);
+  const cached=await pool.query('SELECT trim(report_sha256) AS sha FROM cj_segmented_historical_reports WHERE id=$1',[pre.archiveId]);assert.equal(cached.rowCount,1);
+  await pool.query("UPDATE cj_segment_stream_missions SET lease_until=now()-interval '1 minute' WHERE plan_sha=$1",[pre.planSha256]);
+  let frozenReads=0,detailReads=0;
+  const tracked={query:(...a)=>pool.query(...a),connect:async()=>{
+   const c=await pool.connect();return {query:(sql,args)=>{
+    if(sql.includes('FROM cj_historical_candles')){if(sql.includes('fingerprint'))frozenReads++;else detailReads++;}
+    return c.query(sql,args);
+   },release:()=>c.release()};
+  }};
+  const first=await runSegmentMissionTick(tracked,new Date('2026-11-30T18:15:00Z'),{env});
+  assert.equal(frozenReads,0);assert.ok(detailReads>0);
+  assert.equal(first.status,'COMPLETED');assert.equal(first.archiveId,pre.archiveId);assert.equal(first.paidCalls,0);assert.match(first.detailArchiveId,/^[a-f0-9]{64}$/);
   const q=await pool.query('SELECT status,report,trim(report_sha) AS sha FROM cj_segment_stream_missions');assert.equal(q.rowCount,1);assert.equal(sha(q.rows[0].report),q.rows[0].sha);
-  const receipt=JSON.parse(q.rows[0].report);assert.equal(receipt.archiveId,pre.archiveId);assert.ok(receipt.noTrainingExport);
+  const receipt=JSON.parse(q.rows[0].report);assert.equal(receipt.archiveId,pre.archiveId);assert.ok(receipt.noTrainingExport);assert.equal(receipt.detailArchiveId,first.detailArchiveId);assert.equal(receipt.archiveReportSha256,cached.rows[0].sha);
+  const detail=await pool.query('SELECT report_gzip,trim(report_sha256) AS sha FROM cj_segmented_historical_reports WHERE id=$1',[first.detailArchiveId]);assert.equal(detail.rowCount,1);const index=JSON.parse(gunzipSync(detail.rows[0].report_gzip));assert.equal(index.reportSha256,receipt.detailReportSha256);assert.equal(index.parentReportSha256,receipt.archiveReportSha256);assert.ok(index.pages.length>0);assert.ok(index.noTrainingExport);
   const m=await buildAuditedSegmentManifest(pool,{exchange:'BITUNIX',symbol,timeframe,env});
   const back=await pool.query('SELECT identity,trim(report_sha256) AS report_sha,trim(archive_sha256) AS archive_sha,raw_bytes,report_gzip FROM cj_segmented_historical_reports WHERE id=$1',[pre.archiveId]);
   const report=verifyCachedStreamReport(back.rows[0],m,{segmentIndex:0,mode:'frozen',...pre.precision});
   assert.equal(report.reportSha256,receipt.archiveReportSha256);assert.equal(Object.values(report.simulations).flat().length,39);assert.equal(report.pivotDiagnostics.status,'ORIGINAL_PIVOT_COUNTS_VERIFIED');
-  assert.equal((await runSegmentMissionTick(pool,new Date('2026-11-30T18:15:00Z'),{env})).status,'MISSION_NO_DUE_WORK');
-  assert.equal(Number((await pool.query('SELECT count(*) AS n FROM cj_segmented_historical_reports')).rows[0].n),1);
+  assert.equal((await runSegmentMissionTick(pool,new Date('2026-11-30T19:15:00Z'),{env})).status,'MISSION_NO_DUE_WORK');
+  assert.equal(Number((await pool.query('SELECT count(*) AS n FROM cj_segmented_historical_reports')).rows[0].n),index.pages.length+2);
   // Changed precision evidence must fail closed, even with same published plan.
   await pool.query("UPDATE cj_multiyear_replay_reports SET report_sha256=$1",['c'.repeat(64)]);
   await assert.rejects(()=>prepareSegmentMissionPlan(pool,{env}),/MISSION_PRECISION_SHA/);
