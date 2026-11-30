@@ -51,8 +51,11 @@ export async function claimMission(pool,plan,slot){
   const j=plan.jobs.find(x=>x.id===q.rows[0].id);need(j,'MISSION_UNKNOWN_ID');return {...j,token,attempts:q.rows[0].attempts};
  }catch(e){try{await db.query('ROLLBACK')}catch{}throw e;}finally{db.release();}
 }
+async function readPublishedBaseline(){
+ return JSON.parse((await readFile(new URL('../../HISTORICAL_LIBRARY_FINAL_AUDIT_2026-11-27.md',import.meta.url),'utf8')).split('\x60\x60\x60json\n')[1].split('\n\x60\x60\x60')[0]);
+}
 export async function archivedPrecision(db,j){
- const published=JSON.parse((await readFile(new URL('../../HISTORICAL_LIBRARY_FINAL_AUDIT_2026-11-27.md',import.meta.url),'utf8')).split('\x60\x60\x60json\n')[1].split('\n\x60\x60\x60')[0]);
+ const published=await readPublishedBaseline();
  const p=published.pairs.find(x=>x.symbol===j.symbol&&x.timeframe===j.timeframe);
  need(published.status==='PASS'&&p?.reportSha256===j.baselineReportSha256,'MISSION_PRECISION_BASELINE');
  const t=historicalTargetFor(j.symbol,j.timeframe),q=await db.query("SELECT report_gzip,raw_bytes,trim(report_sha256) AS sha,trim(source_sequence_sha256) AS source_sha FROM cj_multiyear_replay_reports WHERE symbol=$1 AND timeframe=$2 AND period_start_ms=$3 AND period_end_ms=$4 AND engine_version=$5",[j.symbol,j.timeframe,t.startMs,t.endMs,BASE]);
@@ -99,4 +102,20 @@ export async function runSegmentMissionTick(pool,now,{env=process.env,completed=
  if(!job)return {status:'MISSION_NO_DUE_WORK',paidCalls:0};
  let result;try{result=await executeMission(pool,job,env);}catch(e){result={status:/^[A-Z0-9_]+$/.test(e.message)?e.message:'MISSION_EXECUTION_BLOCKED'};}
  return finishMission(pool,plan,job,result);
+}
+
+// Read-only proposal, not an approval and not a scheduling entry point.
+// Default to one BTC Daily segment. The caller must explicitly approve exact
+// plan bytes after reviewing the returned provenance and limitations.
+export async function prepareSegmentMissionPlan(db,{symbol='BTCUSDT',segmentIndex=0,env=process.env}={}){
+ need(FIVE_CRYPTO_SYMBOLS.includes(symbol)&&Number.isSafeInteger(segmentIndex)&&segmentIndex>=0,'MISSION_PREFLIGHT_SCOPE');
+ const m=await buildAuditedSegmentManifest(db,{exchange:'BITUNIX',symbol,timeframe:'1d',env});
+ if(m.status!=='AUDITED_SEGMENT_MANIFEST_VERIFIED')return m;
+ const s=m.segments[segmentIndex];need(s&&s.bars<=2500&&s.bars>480,'MISSION_PILOT_SIZE');
+ const published=await readPublishedBaseline(),p=published.pairs.find(x=>x.symbol===symbol&&x.timeframe==='1d');
+ need(published.status==='PASS'&&hex(p?.reportSha256),'MISSION_PRECISION_BASELINE');
+ const j={exchange:'BITUNIX',symbol,timeframe:'1d',mode:'frozen',segmentIndex,manifestSha256:m.manifestSha256,baselineReportSha256:p.reportSha256};
+ const precision=await archivedPrecision(db,j);
+ const plan=JSON.stringify({protocol:VERSION,jobs:[j]});
+ return {status:'MISSION_PLAN_PREPARED_NOT_APPROVED',plan,planSha256:sha(plan),archiveId:streamArchiveIdentity(m,{...j,...precision}).id,market:{exchange:j.exchange,symbol,timeframe:j.timeframe},segment:s,precision,precisionPolicy:'ARCHIVED_RESEARCH_STEP_NOT_HISTORICAL_NATIVE_TICK',scope:'RETROSPECTIVE_DESCRIPTIVE_ONLY',requiresHumanApproval:true,noTrading:true,noTrainingExport:true,paidCalls:0};
 }
