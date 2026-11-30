@@ -5,7 +5,7 @@ import {FIVE_CASES} from './five-by-five.mjs';
 import {createStreamingReplay} from './streaming-originals.mjs';
 const need=(x,m)=>{if(!x)throw Error(m)};
 const sha=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
-export async function streamVerifiedPeriod(db,{exchange,symbol,timeframe,startMs,endMs,priceStep,pageSize=1000,onRow,replayFactory=createStreamingReplay}){
+export async function streamVerifiedPeriod(db,{exchange,symbol,timeframe,startMs,endMs,priceStep,pageSize=1000,onRow,onPage,replayFactory=createStreamingReplay}){
  const step=VERIFIED_INTERVALS[timeframe];
  need(['Bitunix','Binance'].includes(exchange)&&FIVE_CASES.some(x=>x.symbol===symbol&&x.timeframe===timeframe)&&Number.isInteger(pageSize)&&pageSize>=100&&pageSize<=5000&&Number.isSafeInteger(startMs)&&Number.isSafeInteger(endMs)&&startMs%step===0&&endMs%step===0&&endMs>startMs&&endMs<=Math.floor(Date.now()/step)*step,'INVALID_SOURCE_PERIOD');
  const expected=(endMs-startMs)/step;need(expected<=2000000,'PERIOD_LIMIT');
@@ -24,7 +24,7 @@ export async function streamVerifiedPeriod(db,{exchange,symbol,timeframe,startMs
    const hash=sha([...(bin?['BINANCE_UM']:[]),symbol,timeframe,b.time,b.open,b.high,b.low,b.close,b.volume]);
    need(hash===r.fingerprint,'SOURCE_SHA_CONFLICT_AT_'+cursor);
    seq.update(hash+'\n');const out=replay.consume(b);onRow?.(out,b);cursor+=step;
-  }pages++;
+  }pages++;if(onPage)await onPage({pages,cursor});
  }
  return {exchange,symbol,timeframe,startMs,endMs,expected,pages,sequenceSha256:seq.digest('hex'),...replay.finish()};
 }
