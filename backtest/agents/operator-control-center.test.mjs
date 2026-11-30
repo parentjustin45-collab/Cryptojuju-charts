@@ -17,3 +17,33 @@ test('reject modified hash, invalid audit counts, future times; label stale obse
  const x=operatorSnapshot(fixture(),{now:now+21*60000});assert.equal(x.freshness,'STALE');assert.match(renderOperatorHtml(x),/Observation ancienne/);
 });
 test('missing audit stays unknown; no fabricated counts',()=>{const f=fixture();f.audit=null;const x=operatorSnapshot(f,{now});assert.equal(x.audit,null);assert.match(renderOperatorHtml(x),/Aucun rapport audit fourni/);});
+
+import {refreshSnapshot,publishPrivateHtml} from './operator-control-refresh.mjs';
+import {mkdtemp,readFile,stat,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+const serviceId='srv-test',ownerId='tea-test',token='fixture_only_token';
+function mockFetch({auditStatus='AUDIT_FROZEN_SCOPE_VERIFIED',http=200}={}){
+ const f=fixture();
+ return async(url,opts)=>{
+  assert.equal(url.origin,'https://api.render.com');assert.equal(url.pathname,'/v1/logs');assert.equal(url.searchParams.get('ownerId'),ownerId);assert.equal(url.searchParams.get('resource'),serviceId);assert.equal(opts.method,'GET');assert.equal(opts.redirect,'error');assert.equal(opts.headers.Authorization,'Bearer '+token);
+  const prefix=url.searchParams.get('text'),report=prefix==='CJ_L6_FOREMAN'?f.foreman:{...f.audit,status:auditStatus};
+  const msg={timestamp:time,message:prefix+' '+JSON.stringify(report),labels:[{name:'resource',value:serviceId}]};
+  return new Response(JSON.stringify({logs:[{...msg,labels:[{name:'resource',value:'srv-other'}]},msg]}),{status:http});
+ };
+}
+test('private refresh reads only the two scoped logs, recognises finished audit, and never exports token',async()=>{
+ const r=await refreshSnapshot({token,ownerId,serviceId,now,fetchImpl:mockFetch()});assert.equal(r.snapshot.audit.verified,7);assert.equal(r.snapshot.queues.length,5);assert.ok(!r.html.includes(token));assert.equal(r.snapshot.live,false);
+});
+test('missing credential and HTTP failure stop refresh; review status recognised',async()=>{
+ await assert.rejects(refreshSnapshot({ownerId,serviceId,now,fetchImpl:()=>{throw Error('NO_NETWORK_EXPECTED')}}),/RENDER_TOKEN_REQUIRED/);
+ await assert.rejects(refreshSnapshot({token,ownerId,serviceId,now,fetchImpl:mockFetch({http:403})}),/RENDER_LOGS_HTTP_403/);
+ const r=await refreshSnapshot({token,ownerId,serviceId,now,fetchImpl:mockFetch({auditStatus:'AUDIT_REVIEW_REQUIRED'})});assert.ok(r.snapshot.audit);
+});
+test('private HTML replaces a prior snapshot atomically in local private directory',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'cj-private-'));try{
+  const p=join(dir,'atelier.html');await publishPrivateHtml(p,'first');await publishPrivateHtml(p,'second');assert.equal(await readFile(p,'utf8'),'second');
+  if(process.platform!=='win32')assert.equal((await stat(p)).mode&0o077,0);
+  await assert.rejects(publishPrivateHtml(join(dir,'other.html'),'x'),/OUTPUT_NAME/);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
