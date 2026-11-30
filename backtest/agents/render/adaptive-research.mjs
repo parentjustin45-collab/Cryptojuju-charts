@@ -43,7 +43,8 @@ export function verifiedParent(row){
  const review=reviewResult(e.experiment);need(JSON.stringify(review)===JSON.stringify(e.review),'PARENT_REVIEW_MISMATCH');
  return {id,e,receipt,proposal:chooseHypothesis(p.channel,review,e.experiment)};
 }
-export const DISPATCH_TIMEFRAMES=Object.freeze(['1d','4h','1h']);
+import {DISPATCH_TIMEFRAMES,ADAPTIVE_DUE_SQL} from './adaptive-dispatch-eligibility.mjs';
+export {DISPATCH_TIMEFRAMES};
 export async function runAdaptiveResearch(db,{dispatchOnly=false}={}){
  if(dispatchOnly!==true&&dispatchOnly!==false)throw Error('INVALID_ADAPTIVE_DISPATCH_MODE');
  if(process.memoryUsage().rss>350*1024*1024)return {status:'PAUSED_MEMORY'};
@@ -59,7 +60,7 @@ export async function runAdaptiveResearch(db,{dispatchOnly=false}={}){
  }
  }
  await db.query("UPDATE cj_adaptive_research SET status='BLOCKED',error='FINAL_LEASE_EXPIRED',lease_token=NULL,lease_until=NULL WHERE status='RUNNING' AND attempts>=3 AND lease_until<=now()");
- const token=randomUUID(),j=(await db.query("WITH next AS (SELECT id FROM cj_adaptive_research WHERE attempts<3 AND (NOT $2::boolean OR timeframe=ANY($3::text[])) AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now())) ORDER BY updated_at,id FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE cj_adaptive_research a SET status='RUNNING',attempts=attempts+1,lease_token=$1,lease_until=now()+interval '15 minutes',updated_at=now() FROM next WHERE a.id=next.id RETURNING a.*",[token,dispatchOnly,DISPATCH_TIMEFRAMES])).rows[0];
+ const token=randomUUID(),j=(await db.query("WITH next AS (SELECT id FROM cj_adaptive_research WHERE "+ADAPTIVE_DUE_SQL+" AND (NOT $2::boolean OR (source='Bitunix' AND timeframe=ANY($3::text[]))) ORDER BY updated_at,id FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE cj_adaptive_research a SET status='RUNNING',attempts=attempts+1,lease_token=$1,lease_until=now()+interval '15 minutes',updated_at=now() FROM next WHERE a.id=next.id RETURNING a.*",[token,dispatchOnly,DISPATCH_TIMEFRAMES])).rows[0];
  if(!j)return {status:'NO_DUE_ADAPTIVE',proposed,counts:(await db.query("SELECT status,count(*)::int AS n FROM cj_adaptive_research GROUP BY status")).rows,noTrading:true};
  try{
   const p=(await db.query("SELECT trim(id) AS id,report,trim(report_sha256) AS report_sha256 FROM cj_autonomous_experiments WHERE id=$1 AND status='COMPLETED'",[j.parent_id])).rows[0],parent=verifiedParent(p);
