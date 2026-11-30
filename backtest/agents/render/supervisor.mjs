@@ -35,6 +35,7 @@ import {runAdaptiveResearch} from './adaptive-research.mjs';
 import {runAutonomousExperiment} from './autonomous-experiment-worker.mjs';
 import {runHistoricalBackfillBatch} from './historical-backfill-worker.mjs';
 import {runEligibleMultiYearReplay} from './historical-replay-worker.mjs';
+import {runSegmentMissionTick,missionSlot} from './historical-segmented-missions.mjs';
 import {isFiveByFive} from './five-by-five.mjs';
 import {runExpansionPreflight} from './level6-expansion-plan.mjs';
 import {runExpansionBatch} from './level6-expansion-worker.mjs';
@@ -551,6 +552,12 @@ export async function main(){
       if(process.env.CJ_OLDER_PEPE_INTEGRATION_ENABLED==='1'&&r.completed.length===0&&[5,25,45].includes(new Date().getUTCMinutes())){
         try{console.log('CJ_OLDER_PEPE_INTEGRATION '+JSON.stringify(await runPepeIntegration(db)));}
         catch(e){console.error('CJ_OLDER_PEPE_INTEGRATION_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'PARTIAL_INTEGRATION_BLOCKED'));}
+      }
+      // Opt-in historical pilot; no startup execution, one idle :15 UTC slot.
+      // Keep the existing busy gate and never compete with a specialist.
+      if(process.env.CJ_SEGMENT_STREAM_MISSIONS_ENABLED==='1'&&missionSlot(tickStarted,r.completed.length)&&new Date().getUTCMinutes()===15){
+        try{console.log('CJ_SEGMENT_STREAM_MISSION '+JSON.stringify(await runSegmentMissionTick(db,tickStarted,{completed:r.completed.length})));}
+        catch(e){console.error('CJ_SEGMENT_STREAM_MISSION_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'MISSION_BLOCKED'));}
       }
       // Separate source, staggered between specialist slots; one busy gate.
       if(process.env.CJ_BINANCE_ARCHIVES_ENABLED==='1' && r.completed.length===0 && new Date().getUTCMinutes()%10===7){
