@@ -4,6 +4,7 @@
 import {createHash} from 'node:crypto';
 import {calculateSegmentSignals} from './historical-multiyear-replay.mjs';
 import {buildAuditedSegmentManifest,VERSION as INPUT} from './historical-segmented-input.mjs';
+import {classifySegmentPivots} from './historical-segmented-pivots.mjs';
 export const VERSION='CJ_HISTORICAL_SEGMENTED_REPLAY_V1',MAX_BARS=20000,WARMUP=240;
 const sha=x=>createHash('sha256').update(x).digest('hex'),hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x),need=(x,m)=>{if(!x)throw Error(m)};
 const channels=['vector','momentum','speed','cipher','frank_cross','frank_divergence'],horizons=[1,4,12];
@@ -42,12 +43,12 @@ export function measureSegmentEvents(bars,events,{warmup=WARMUP}={}){
  return results;
 }
 export function replayVerifiedSegment(m,s,bars,{priceStep,priceStepSource}={}){
- need(s.bars<=MAX_BARS&&s.bars>WARMUP+12,'REPLAY_SEGMENT_SIZE_UNSUPPORTED');
+ need(s.bars<=MAX_BARS&&s.bars>WARMUP+30,'REPLAY_SEGMENT_SIZE_UNSUPPORTED');
  need(Number.isFinite(priceStep)&&priceStep>0&&priceStep<=10000&&typeof priceStepSource==='string'&&priceStepSource.length>0&&priceStepSource.length<=200,'REPLAY_PRICE_STEP_REQUIRED');
  verifySegmentCandles(m,s,bars);
  const {events,prefixChecks}=calculateSegmentSignals(bars,{priceStep});
  need(prefixChecks>0,'REPLAY_NO_CAUSAL_CHECKS');
- const result={protocol:VERSION,status:'SEGMENT_DESCRIPTIVE_BASELINE',exchange:m.exchange,symbol:m.symbol,timeframe:m.timeframe,manifestSha256:m.manifestSha256,segment:s,priceStep,priceStepSource,warmupBars:WARMUP,causalPrefixChecks:prefixChecks,indicators:measureSegmentEvents(bars,events),events,execution:'confirmed close, next open, fixed horizon close; no cross-gap outcomes',feesIncluded:false,holdoutPolicy:'DESCRIPTIVE_ONLY_NO_TUNING_OR_AGENT_EXPORT',noTrading:true,noPromotion:true,noCrossGapReplay:true};
+ const result={protocol:VERSION,status:'SEGMENT_DESCRIPTIVE_BASELINE',exchange:m.exchange,symbol:m.symbol,timeframe:m.timeframe,manifestSha256:m.manifestSha256,segment:s,priceStep,priceStepSource,warmupBars:WARMUP,causalPrefixChecks:prefixChecks,indicators:measureSegmentEvents(bars,events),pivotDiagnostics:classifySegmentPivots(bars,events,{warmup:WARMUP}),events,execution:'confirmed close, next open, fixed horizon close; no cross-gap outcomes',feesIncluded:false,holdoutPolicy:'DESCRIPTIVE_ONLY_NO_TUNING_OR_AGENT_EXPORT',noTrading:true,noPromotion:true,noCrossGapReplay:true};
  return {...result,reportSha256:sha(JSON.stringify(result))};
 }
 export async function runAuditedSegmentReplay(db,{exchange,symbol,timeframe,segmentIndex,priceStep,priceStepSource,env=process.env}={}){
@@ -58,7 +59,7 @@ export async function runAuditedSegmentReplay(db,{exchange,symbol,timeframe,segm
  need(Number.isSafeInteger(segmentIndex)&&segmentIndex>=0&&segmentIndex<m.segments.length,'REPLAY_SEGMENT_INDEX');
  const s=m.segments[segmentIndex];
  if(s.bars>MAX_BARS)return {status:'SEGMENT_REPLAY_DEFERRED_LARGE_CONTINUOUS_RANGE',bars:s.bars,limit:MAX_BARS,manifestSha256,noTrading:true};
- if(s.bars<=WARMUP+12)return {status:'SEGMENT_REPLAY_INSUFFICIENT_WARMUP',bars:s.bars,manifestSha256,noTrading:true};
+ if(s.bars<=WARMUP+30)return {status:'SEGMENT_REPLAY_INSUFFICIENT_WARMUP',bars:s.bars,manifestSha256,noTrading:true};
  const table=exchange==='BINANCE_UM'?'cj_binance_um_candles':'cj_historical_candles',bars=[];
  for(let next=s.startMs;next<s.endMs;){
   if(process.memoryUsage().rss>=240*1048576)return {status:'SEGMENT_REPLAY_PAUSED_MEMORY',noTrading:true};
