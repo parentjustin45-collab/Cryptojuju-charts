@@ -1,0 +1,17 @@
+name: Historical admission matrix
+on:
+  push:
+    branches: [dev/historical-admission-matrix-ci]
+permissions:
+  contents: read
+jobs:
+  matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix backtest/agents/render --no-audit --no-fund
+      - run: node --test backtest/agents/render/historical-admission-matrix.test.mjs
