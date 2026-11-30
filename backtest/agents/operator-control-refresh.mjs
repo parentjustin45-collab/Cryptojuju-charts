@@ -10,7 +10,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 const need=(x,m)=>{if(!x)throw Error(m)};
 const FOREMAN='CJ_L6_FOREMAN',AUDIT='CJ_HISTORICAL_INTEGRITY_AUDIT';
 const MAX_BODY=512*1024,MAX_LOGS=30;
-const allowedStatus={ [FOREMAN]:new Set(['FOREMAN_OBSERVATION_VERIFIED']), [AUDIT]:new Set(['AUDIT_IN_PROGRESS','AUDIT_COMPLETE']) };
+const allowedStatus={ [FOREMAN]:new Set(['FOREMAN_OBSERVATION_VERIFIED']), [AUDIT]:new Set(['AUDIT_IN_PROGRESS','AUDIT_REVIEW_REQUIRED','AUDIT_FROZEN_SCOPE_VERIFIED']) };
 async function readBounded(response){
  need(response.ok,'RENDER_LOGS_HTTP_'+response.status);
  need(response.body?.getReader,'RENDER_LOGS_BODY');
