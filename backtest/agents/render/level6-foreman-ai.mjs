@@ -33,7 +33,7 @@ export function buildForemanPacket(row,specialists,now,renewal=null){
   const id='Q_'+q.id;
   if(!q.present){evidence.push({id,kind:'queue',task:q.id,present:false});continue;}
   need(['total','complete','pending','retry','blocked','exhausted','expiredRunning','due'].every(k=>nonnegative(q[k])),'FOREMAN_QUEUE_COUNTS');
-  evidence.push({id,kind:'queue',task:q.id,present:true,enabled:q.enabled,complete:q.complete,pending:q.pending,retry:q.retry,blocked:q.blocked,exhausted:q.exhausted,expiredRunning:q.expiredRunning,due:q.due,...(nonnegative(q.verifiedBars)&&nonnegative(q.targetBars)?{verifiedBars:q.verifiedBars,targetBars:q.targetBars}:{})});
+  evidence.push({id,kind:'queue',task:q.id,present:true,enabled:q.enabled,complete:q.complete,pending:q.pending,retry:q.retry,blocked:q.blocked,exhausted:q.exhausted,expiredRunning:q.expiredRunning,due:q.due,...(q.id==='adaptive_research'&&nonnegative(q.regularDue)?{regularDue:q.regularDue,dispatchExcludedDue:q.dispatchExcludedDue,dispatchTimeframes:q.dispatchTimeframes}:{}),...(nonnegative(q.verifiedBars)&&nonnegative(q.targetBars)?{verifiedBars:q.verifiedBars,targetBars:q.targetBars}:{})});
   if(q.enabled&&q.due>0)ready.push({task:q.id,evidence:id});
   if(q.retry||q.blocked||q.exhausted||q.expiredRunning)retry.push(id);
  }
