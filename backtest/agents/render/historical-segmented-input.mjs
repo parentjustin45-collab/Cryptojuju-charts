@@ -59,9 +59,8 @@ export async function buildAuditedSegmentManifest(db,{exchange,symbol,timeframe,
  if(env.CJ_HISTORICAL_SEGMENTED_INPUT_ENABLED!=='1')return {status:'SEGMENT_INPUT_DISABLED',noTrading:true};
  const plan=auditPlan(),planHash=sha(JSON.stringify(plan)),market=marketPlan(exchange,symbol,timeframe,plan);
  // Global frozen audit gate: exact plan and each unit verified; no partial launch.
- const gate=await db.query("SELECT trim(id) AS id,status FROM cj_historical_integrity_audit WHERE protocol=$1 AND plan_sha256=$2",[AUDIT,planHash]);
- const ids=new Set(gate.rows.filter(r=>r.status==='VERIFIED').map(r=>r.id));
- if(gate.rows.length!==plan.length||ids.size!==plan.length||plan.some(u=>!ids.has(u.id)))return {status:'SEGMENT_AWAITING_COMPLETE_AUDIT',verifiedUnits:ids.size,targetUnits:plan.length,noTrading:true};
+ const gate=await completeAuditGate(db,plan,planHash);
+ if(!gate.complete)return {status:'SEGMENT_AWAITING_COMPLETE_AUDIT',verifiedUnits:gate.verifiedUnits,targetUnits:gate.targetUnits,noTrading:true};
  const acc=segmentAccumulator(market),auditReceipts=[];
  for(const u of market.units){
   if(process.memoryUsage().rss>=280*1048576)return {status:'SEGMENT_PAUSED_MEMORY',noTrading:true};
@@ -74,4 +73,11 @@ export async function buildAuditedSegmentManifest(db,{exchange,symbol,timeframe,
  }
  const result={protocol:VERSION,status:'AUDITED_SEGMENT_MANIFEST_VERIFIED',exchange,symbol,timeframe,intervalMs:market.step,startMs:market.startMs,endMs:market.endMs,targetBars:market.targetBars,auditPlanSha256:planHash,auditReceipts,...acc.finish(),bitunixRawFullReplay:false,noSyntheticBars:true,noCrossGapReplay:true,noTrading:true,noPromotion:true};
  return {...result,manifestSha256:sha(JSON.stringify(result))};
+}
+
+// Shared frozen audit gate for all segmented entry points.
+export async function completeAuditGate(db,plan=auditPlan(),planHash=sha(JSON.stringify(plan))){
+ const gate=await db.query("SELECT trim(id) AS id,status FROM cj_historical_integrity_audit WHERE protocol=$1 AND plan_sha256=$2",[AUDIT,planHash]);
+ const ids=new Set(gate.rows.filter(r=>r.status==='VERIFIED').map(r=>r.id));
+ return {complete:gate.rows.length===plan.length&&ids.size===plan.length&&plan.every(u=>ids.has(u.id)),verifiedUnits:ids.size,targetUnits:plan.length,planHash};
 }
