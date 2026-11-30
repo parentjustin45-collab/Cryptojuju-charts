@@ -190,3 +190,19 @@ export async function replayCompletePeriodFromPostgres(db,{symbol,timeframe,pric
   const source=await loadHistoricalPeriod(db,{symbol,timeframe});
   return studyContinuousHistoricalPeriod(source,{priceStep});
 }
+
+// Shared original indicator adapters for the separate segmented research engine.
+// The existing two-year and matched-exchange APIs are unchanged.
+export function calculateSegmentSignals(bars,{priceStep}={}){
+ requireStep(priceStep);
+ const results={
+    vector:vectorAIT(bars,{minTick:priceStep}),
+    momentum:calculateMomentumFusion(bars),
+    speed:classifySpeedCandleV3(bars,{minTick:priceStep}),
+    cipher:calculateCjCipherWaveTrend(bars),
+    frank:calculateFrankTestV22(bars)
+ };
+ if(Object.values(results).slice(0,4).some(x=>x.length!==bars.length))throw Error('SEGMENT_INDICATOR_LENGTH');
+ const prefixChecks=causalChecks(bars,results,priceStep);
+ return {events:extractSignals(bars,results),prefixChecks};
+}
