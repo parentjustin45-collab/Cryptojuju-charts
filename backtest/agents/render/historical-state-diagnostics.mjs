@@ -60,6 +60,13 @@ export function analyzeState(bars,report,prior){
   }
   out[channel]={events:actual.length,groups,samples};
  }
+ visitStateFeatures(bars,priceStep,consume);
+ return out;
+}
+
+// Shared original feature extraction; callers own labels and export policy.
+export function visitStateFeatures(bars,priceStep,consume){
+ insist(finite(priceStep)&&priceStep>0,'PRICE_STEP_INVALID');
  {
   const a=vectorAIT(bars,{minTick:priceStep}),t=traceVector(bars,{minTick:priceStep});
   insist(a.length===t.length,'VECTOR_LENGTH');
@@ -89,5 +96,4 @@ export function analyzeState(bars,report,prior){
   consume('frank_cross',[...a.buy,...a.sell].map(x=>ev(x.confirmedAt,x.side,'frank_cross_webapp')),feature);
   consume('frank_divergence',a.divergences.map(x=>ev(x.confirmationTime,x.type.endsWith('+')?'long':'short',x.type)),feature);
  }
- return out;
 }
