@@ -6,12 +6,16 @@
 export const SPEC=Object.freeze({version:'CJ_PIVOT_DIAGNOSTICS_V1',radius:3,prominenceBars:12,atrPeriod:14,prominenceAtr:2,matchBars:3,forwardBars:12,warmup:14});
 export const CHANNELS=['vector','momentum','speed','cipher','frank_cross','frank_divergence'];
 const insist=(ok,msg)=>{if(!ok)throw Error(msg)};
+// Shared arithmetic for batch and bounded streaming observers.
+export function nextAtr14(avg,b,prevClose,i){
+ const tr=Math.max(b.high-b.low,Math.abs(b.high-prevClose),Math.abs(b.low-prevClose));
+ return i<14?(avg*i+tr)/(i+1):(avg*13+tr)/14;
+}
 export function atr14(bars){
  const out=[];let avg=0;
  for(let i=0;i<bars.length;i++){
   const b=bars[i],prev=bars[i-1]?.close??b.close;
-  const tr=Math.max(b.high-b.low,Math.abs(b.high-prev),Math.abs(b.low-prev));
-  avg=i<14?(avg*i+tr)/(i+1):(avg*13+tr)/14;
+  avg=nextAtr14(avg,b,prev,i);
   out.push(i>=13?avg:null);
  }
  return out;
