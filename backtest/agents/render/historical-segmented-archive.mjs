@@ -11,9 +11,15 @@ const sha=x=>createHash('sha256').update(x).digest('hex'),hex=x=>typeof x==='str
 export function encodeReport(report){
  const {reportSha256,...body}=report;
  need(report.protocol===REPLAY&&report.status==='SEGMENT_DESCRIPTIVE_BASELINE'&&report.pivotDiagnostics?.protocol===PIVOTS&&report.pivotDiagnostics.noTrainingExport===true&&report.noTrading===true&&report.noPromotion===true&&report.noCrossGapReplay===true&&hex(report.manifestSha256)&&hex(report.segment?.sequenceSha256)&&hex(reportSha256)&&sha(JSON.stringify(body))===reportSha256,'SEGMENT_ARCHIVE_REPORT_SCOPE');
- const raw=Buffer.from(JSON.stringify(report));
- need(raw.length<=MAX_REPORT_BYTES,'SEGMENT_ARCHIVE_SIZE');
  const identity=JSON.stringify([VERSION,report.protocol,report.pivotDiagnostics.protocol,report.manifestSha256,report.exchange,report.symbol,report.timeframe,report.segment.startMs,report.segment.endMs,report.segment.sequenceSha256,report.priceStep,report.priceStepSource]);
+ return encodeVerifiedReport(report,identity);
+}
+// Shared codec; callers must validate their specific report contract first.
+export function encodeVerifiedReport(report,identity,{maxBytes=MAX_REPORT_BYTES}={}){
+ const {reportSha256,...body}=report;
+ need(typeof identity==='string'&&identity.length>0&&identity.length<=8192&&hex(reportSha256)&&sha(JSON.stringify(body))===reportSha256,'SEGMENT_ARCHIVE_REPORT_SCOPE');
+ const raw=Buffer.from(JSON.stringify(report));
+ need(Number.isSafeInteger(maxBytes)&&maxBytes>0&&maxBytes<=MAX_REPORT_BYTES&&raw.length<=maxBytes,'SEGMENT_ARCHIVE_SIZE');
  return {id:sha(identity),identity,reportSha256,archiveSha256:sha(raw),rawBytes:raw.length,gzip:gzipSync(raw)};
 }
 export function verifyArchive(row,encoded){
@@ -23,6 +29,15 @@ export function verifyArchive(row,encoded){
  const report=JSON.parse(raw.toString('utf8')),{reportSha256,...body}=report;
  need(reportSha256===encoded.reportSha256&&sha(JSON.stringify(body))===reportSha256,'SEGMENT_ARCHIVE_READBACK_REPORT');
  return report;
+}
+export async function initializeSegmentArchive(db){
+ await db.query("CREATE TABLE IF NOT EXISTS cj_segmented_historical_reports(id char(64) PRIMARY KEY,identity text NOT NULL,report_sha256 char(64) NOT NULL,archive_sha256 char(64) NOT NULL,raw_bytes bigint NOT NULL,report_gzip bytea NOT NULL,created_at timestamptz NOT NULL DEFAULT now())");
+}
+export async function insertSegmentArchive(db,x){
+ return db.query("INSERT INTO cj_segmented_historical_reports(id,identity,report_sha256,archive_sha256,raw_bytes,report_gzip) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(id) DO NOTHING RETURNING id",[x.id,x.identity,x.reportSha256,x.archiveSha256,x.rawBytes,x.gzip]);
+}
+export async function readSegmentArchive(db,id){
+ return db.query("SELECT identity,trim(report_sha256) AS report_sha,trim(archive_sha256) AS archive_sha,raw_bytes,report_gzip FROM cj_segmented_historical_reports WHERE id=$1",[id]);
 }
 export async function archiveAuditedSegment(db,opts={}){
  const env=opts.env??process.env;
@@ -36,9 +51,9 @@ export async function archiveAuditedSegment(db,opts={}){
  const x=encodeReport(report);
  const size=await db.query('SELECT pg_database_size(current_database())::bigint AS bytes');
  if(storageState(Number(size.rows[0]?.bytes),storageBudget(env),x.gzip.length*3+65536).warning)return {status:'SEGMENT_ARCHIVE_PAUSED_STORAGE',noTrading:true};
- await db.query("CREATE TABLE IF NOT EXISTS cj_segmented_historical_reports(id char(64) PRIMARY KEY,identity text NOT NULL,report_sha256 char(64) NOT NULL,archive_sha256 char(64) NOT NULL,raw_bytes bigint NOT NULL,report_gzip bytea NOT NULL,created_at timestamptz NOT NULL DEFAULT now())");
- const save=await db.query("INSERT INTO cj_segmented_historical_reports(id,identity,report_sha256,archive_sha256,raw_bytes,report_gzip) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(id) DO NOTHING RETURNING id",[x.id,x.identity,x.reportSha256,x.archiveSha256,x.rawBytes,x.gzip]);
- const q=await db.query("SELECT identity,trim(report_sha256) AS report_sha,trim(archive_sha256) AS archive_sha,raw_bytes,report_gzip FROM cj_segmented_historical_reports WHERE id=$1",[x.id]);
+ await initializeSegmentArchive(db);
+ const save=await insertSegmentArchive(db,x);
+ const q=await readSegmentArchive(db,x.id);
  need(q.rowCount===1,'SEGMENT_ARCHIVE_MISSING');
  verifyArchive(q.rows[0],x);
  return {status:save.rowCount?'SEGMENT_REPORT_ARCHIVED_VERIFIED':'SEGMENT_REPORT_ALREADY_ARCHIVED_VERIFIED',id:x.id,reportSha256:x.reportSha256,archiveSha256:x.archiveSha256,bytes:x.rawBytes,exchange:report.exchange,symbol:report.symbol,timeframe:report.timeframe,bars:report.segment.bars,noTrading:true,noTrainingExport:true};
