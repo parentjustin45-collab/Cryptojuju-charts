@@ -1,0 +1,16 @@
+name: Operator private refresh
+on:
+  push:
+    branches: [dev/operator-private-refresh-ci]
+permissions:
+  contents: read
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test backtest/agents/operator-control-center.test.mjs
