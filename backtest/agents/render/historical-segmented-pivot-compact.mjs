@@ -35,7 +35,8 @@ export function createCompactPivotObserver({bars,warmup=480,intervalMs}){
   }
   previous={time:b.time,close:b.close};i++;
  }
- function finish(){
+ function finish({onLabel=null}={}){
+  need(onLabel===null||typeof onLabel==='function','COMPACT_PIVOT_LABEL_CALLBACK');
   need(!sealed&&i===bars,'COMPACT_PIVOT_INCOMPLETE');sealed=true;
   const used=new Uint8Array(bars),matched=new Uint8Array(2*bars),channels={};
   for(const ch of CHANNELS){
@@ -50,14 +51,14 @@ export function createCompactPivotObserver({bars,warmup=480,intervalMs}){
     if(d&&String(a).localeCompare(String(b))>0)[a,b]=[b,a];
     for(const p of d?[a,b]:[a]){
      if(!(pivots[p]&s)||(used[p]&s))continue;
-     used[p]|=s;matched[k]=1;matches++;z[e<p?'early':e>p?'late':'onPivot']++;break;
+     used[p]|=s;matched[k]=1;matches++;const category=e<p?'early':e>p?'late':'onPivot';z[category]++;onLabel?.({channel:ch,index:e,slot:k%2,side:s===1?'long':'short',category,pivotIndex:p});break;
     }
    }
    for(let k=2*(warmup+18);k<2*(bars-18);k++)if(es[k]&&!matched[k]){
     const e=Math.floor(k/2);let near=false;for(let d=-SPEC.matchBars;d<=SPEC.matchBars;d++)if(pivots[e+d]&es[k]){near=true;break;}
-    z[near?'redundant':'outsidePivot']++;
+    const category=near?'redundant':'outsidePivot';z[category]++;onLabel?.({channel:ch,index:e,slot:k%2,side:es[k]===1?'long':'short',category,pivotIndex:null});
    }
-   for(let p=warmup+21;p<bars-21;p++){const m=pivots[p]&~used[p];z.missed+=Number(!!(m&1))+Number(!!(m&2));}
+   for(let p=warmup+21;p<bars-21;p++){const m=pivots[p]&~used[p];z.missed+=Number(!!(m&1))+Number(!!(m&2));if(onLabel)for(const s of [1,2])if(m&s)onLabel({channel:ch,index:p,slot:null,side:s===1?'long':'short',category:'missed',pivotIndex:p});}
    z.boundaryPivots=z.pivots-matches-z.missed;
    need(z.events===z.warmupExcluded+z.edgeExcluded+z.eligible&&z.eligible===z.early+z.onPivot+z.late+z.redundant+z.outsidePivot&&z.pivots===z.early+z.onPivot+z.late+z.missed+z.boundaryPivots,'COMPACT_PIVOT_COUNTS');
    channels[ch]={...z};
