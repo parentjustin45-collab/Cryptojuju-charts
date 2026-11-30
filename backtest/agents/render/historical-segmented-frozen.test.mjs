@@ -33,9 +33,9 @@ test('audited frozen adapter reuses exact evaluation and pivot counts; pages do 
  const q=await replayManifestSegment(db(f),f.m,{...opts,segmentIndex:1,pageSize:100}),second=createFrozenEvaluation({priceStep:.01,intervalMs:step,startIndex:PROTOCOL.warmupBars});
  for(const b of f.parts[1])second.consume(b);assert.deepEqual(q.simulations,second.finish().simulations);
 });
-test('large segment keeps all frozen simulations but defers array pivot diagnostic rather than splitting artificially',async()=>{
+test('large segment keeps all frozen simulations and exact compact pivot counts without artificial split',async()=>{
  const f=fixture(MAX_PIVOT_BUFFER+1,'BINANCE_UM'),x=await replayManifestSegment(db(f),f.m,{...opts,segmentIndex:0,pageSize:1000});
- assert.equal(x.segment.bars,MAX_PIVOT_BUFFER+1);assert.equal(x.pivotDiagnostics.status,'DEFERRED_LARGE_SEGMENT');assert.equal(Object.values(x.simulations).flat().length,39);assert.ok(KEYS.every(k=>x.eventSha256[k]));
+ assert.equal(x.segment.bars,MAX_PIVOT_BUFFER+1);assert.equal(x.pivotDiagnostics.status,'ORIGINAL_PIVOT_COUNTS_VERIFIED');assert.equal(x.pivotDiagnostics.implementation,'CJ_SEGMENT_PIVOT_COMPACT_V1');assert.equal(Object.values(x.simulations).flat().length,39);assert.ok(KEYS.every(k=>x.eventSha256[k]));
 });
 test('evaluation gate, warmup, changed sequence and late hold fail closed',async()=>{
  const f=fixture(),bad=fixture(400),no={query(){throw Error('unexpected query')}};
