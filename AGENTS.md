@@ -1,0 +1,3 @@
+# Instructions de développement CryptoJuju
+
+Avant chaque intervention, lire [CRYPTOJUJU_MASTER_PROGRESS.md](CRYPTOJUJU_MASTER_PROGRESS.md), puis vérifier les modules, rapports et preuves applicables. Appliquer la procédure anti-doublons du registre. Réutiliser les composants existants avant toute réécriture; documenter l'écart à combler. Mettre le registre à jour après chaque étape avec commit, résultats CI, preuves réelles et limites. Ne pas changer main, dépenses, permissions ou déploiement actif sans autorisation appropriée. Les rapports historiques ne sont pas des statuts temps réel. Ne jamais inventer de données ou de succès.
