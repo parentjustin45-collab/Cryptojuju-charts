@@ -5,12 +5,14 @@ import {FIVE_CASES} from './five-by-five.mjs';
 import {createStreamingReplay} from './streaming-originals.mjs';
 const need=(x,m)=>{if(!x)throw Error(m)};
 const sha=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
-export async function streamVerifiedPeriod(db,{exchange,symbol,timeframe,startMs,endMs,priceStep,pageSize=1000,onRow}){
+export async function streamVerifiedPeriod(db,{exchange,symbol,timeframe,startMs,endMs,priceStep,pageSize=1000,onRow,replayFactory=createStreamingReplay}){
  const step=VERIFIED_INTERVALS[timeframe];
  need(['Bitunix','Binance'].includes(exchange)&&FIVE_CASES.some(x=>x.symbol===symbol&&x.timeframe===timeframe)&&Number.isInteger(pageSize)&&pageSize>=100&&pageSize<=5000&&Number.isSafeInteger(startMs)&&Number.isSafeInteger(endMs)&&startMs%step===0&&endMs%step===0&&endMs>startMs&&endMs<=Math.floor(Date.now()/step)*step,'INVALID_SOURCE_PERIOD');
  const expected=(endMs-startMs)/step;need(expected<=2000000,'PERIOD_LIMIT');
  const bin=exchange==='Binance',table=bin?'cj_binance_um_candles':'cj_historical_candles';
- const replay=createStreamingReplay({priceStep,intervalMs:step}),seq=createHash('sha256');
+ need(typeof replayFactory==='function','INVALID_REPLAY_FACTORY');
+ // Internal dependency injection: share the same verified SQL reader with frozen evaluation.
+ const replay=replayFactory({priceStep,intervalMs:step}),seq=createHash('sha256');
  let cursor=startMs,pages=0;
  while(cursor<endMs){
   const count=Math.min(pageSize,(endMs-cursor)/step);
