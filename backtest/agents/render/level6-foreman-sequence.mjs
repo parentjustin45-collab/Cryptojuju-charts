@@ -7,6 +7,7 @@ import {dailyParent} from './level6-foreman-ai.mjs';
 import {verifyObservation,verifyAi,simulateAdmission,VERSION as SHADOW_VERSION,POLICY} from './level6-foreman-dispatch-shadow.mjs';
 import {resourceSample,resourcePressure} from './level6-foreman.mjs';
 import {storageState} from './storage-policy.mjs';
+import {adaptiveDispatchReady} from './adaptive-dispatch-eligibility.mjs';
 import {runExpansionBatch,VERSION as EXPANSION} from './level6-expansion-worker.mjs';
 import {runBinanceBatch,PROTOCOL as BINANCE} from './binance-library.mjs';
 import {runAdaptiveResearch,DISPATCH_TIMEFRAMES} from './adaptive-research.mjs';
@@ -73,7 +74,7 @@ export async function runForemanSequence(db,{env=process.env,now=Date.now(),samp
  const decision=chooseNext({ai,obs,prior,live,storage,env});
  if(decision.status!=='ADMITTED')return {...decision,executedTasks:0,paidCalls:0};
  const {task,ordinal,bounds}=decision,spec=TASKS[task];
- const ready=task==='adaptive_research'?await db.query("SELECT 1 FROM cj_adaptive_research WHERE source='Bitunix' AND timeframe=ANY($1::text[]) AND attempts<3 AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now())) LIMIT 1",[DISPATCH_TIMEFRAMES]):await db.query("SELECT 1 FROM "+spec.table+" WHERE protocol=$1 AND attempts<5 AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now())) LIMIT 1",[spec.protocol]);
+ const ready=task==='adaptive_research'?await adaptiveDispatchReady(db):await db.query("SELECT 1 FROM "+spec.table+" WHERE protocol=$1 AND attempts<5 AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now())) LIMIT 1",[spec.protocol]);
  if(!ready.rowCount)return {...idle('SEQUENCE_NO_LIVE_WORK'),task};
  const manifest={version:VERSION,aiSha256:ai.sha,utcDay:day,ordinal,task,bounds,previousReportSha256:prior.at(-1).sha,observationSha256:o.sha,shadowSha256:sh.rows[0].sha,reevaluation:decision.reevaluation,live,storage,noPaidCalls:true,noScheduleChanges:true,noPromotion:true,noTrading:true};
  const body=JSON.stringify(manifest),digest=sha(body);
