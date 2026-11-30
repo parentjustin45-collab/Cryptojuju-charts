@@ -32,3 +32,28 @@ test('long streaming pages reconcile all counts and never exceed bounded page si
  assert.deepEqual(r.counts,seen);for(const ch of CHANNELS)assert.equal(seen[ch],parent.pivotDiagnostics.channels[ch].eligible+parent.pivotDiagnostics.channels[ch].missed);
  assert.ok(Object.values(seen).reduce((a,b)=>a+b,0)>0);
 });
+
+test('isolated PostgreSQL long detail persistence and idempotent reconnect',{skip:!process.env.CJ_TEST_POSTGRES_URL},async()=>{
+ const {default:pg}=await import('pg');
+ const {archiveVerifiedStreamManifest}=await import('./historical-segmented-stream-archive.mjs');
+ const {archiveVerifiedLongStateDetails}=await import('./historical-segmented-state-stream-archive.mjs');
+ const url=process.env.CJ_TEST_POSTGRES_URL;
+ assert.equal(process.env.CJ_TEST_ISOLATED_CHECKOUT,'1');
+ let pool=new pg.Pool({connectionString:url,max:1});
+ const f=fixture(6001),o={...opts,pageSize:500,env:{CJ_ARCHIVE_DISK_BUDGET_BYTES:'1000000000'}};
+ try{
+  await pool.query('CREATE TABLE cj_historical_candles(symbol text,timeframe text,open_ms bigint,open_price double precision,high_price double precision,low_price double precision,close_price double precision,volume double precision,candle_sha256 char(64),PRIMARY KEY(symbol,timeframe,open_ms))');
+  await pool.query('CREATE TABLE cj_historical_anomalies(id char(64),exchange text,symbol text,timeframe text,open_ms bigint,status text)');
+  await pool.query('INSERT INTO cj_historical_candles SELECT $2,$3,x.t,x.o,x.h,x.l,x.c,x.v,x.fp FROM jsonb_to_recordset($1::jsonb) AS x(t bigint,o double precision,h double precision,l double precision,c double precision,v double precision,fp text)',[JSON.stringify(f.a.map(b=>({t:b.time,o:b.open,h:b.high,l:b.low,c:b.close,v:b.volume,fp:f.fp(b)}))),'BTCUSDT','15m']);
+  assert.equal((await archiveVerifiedLongStateDetails(pool,f.m,o)).status,'STREAM_DETAIL_PARENT_REQUIRED');
+  assert.equal((await archiveVerifiedStreamManifest(pool,f.m,o)).status,'STREAM_REPORT_ARCHIVED_VERIFIED');
+  const first=await archiveVerifiedLongStateDetails(pool,f.m,o);
+  assert.equal(first.status,'STREAM_DETAIL_ARCHIVED_VERIFIED');
+  const expected=2+Object.values(first.channels).reduce((n,c)=>n+c.pages,0);
+  await pool.end();pool=new pg.Pool({connectionString:url,max:1});let reads=0;
+  const tracked={connect:async()=>{const c=await pool.connect();return {query:(s,a)=>{if(s.includes('FROM cj_historical_candles'))reads++;return c.query(s,a)},release:()=>c.release()}}};
+  const again=await archiveVerifiedLongStateDetails(tracked,f.m,{...o,pageSize:137});
+  assert.equal(again.status,'STREAM_DETAIL_ALREADY_VERIFIED');assert.equal(again.reportSha256,first.reportSha256);assert.deepEqual(again.channels,first.channels);assert.equal(reads,0);
+  assert.equal(Number((await pool.query('SELECT count(*) AS n FROM cj_segmented_historical_reports')).rows[0].n),expected);
+ }finally{await pool.end();}
+});
