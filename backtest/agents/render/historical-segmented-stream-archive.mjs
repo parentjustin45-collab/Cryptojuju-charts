@@ -5,11 +5,12 @@
 import {createHash} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
 import {buildAuditedSegmentManifest} from './historical-segmented-input.mjs';
-import {replayManifestSegment,verifyStreamManifest,VERSION as STREAM,EVALUATION,MAX_PIVOT_BUFFER} from './historical-segmented-stream.mjs';
+import {replayManifestSegment,verifyStreamManifest,VERSION as STREAM,EVALUATION,MAX_PIVOT_BUFFER,MAX_COMPACT_PIVOT_BARS} from './historical-segmented-stream.mjs';
 import {VERSION as ORIGINAL,CHANNELS} from './streaming-originals.mjs';
 import {VERSION as FROZEN,KEYS} from './streaming-frozen.mjs';
 import {PROTOCOL} from './prospective-validation.mjs';
 import {VERSION as PIVOTS} from './historical-segmented-pivots.mjs';
+import {VERSION as COMPACT} from './historical-segmented-pivot-compact.mjs';
 import {heldAnomalies} from './historical-anomaly-registry.mjs';
 import {encodeVerifiedReport,verifyArchive,initializeSegmentArchive,insertSegmentArchive,readSegmentArchive} from './historical-segmented-archive.mjs';
 import {storageBudget,storageState} from './storage-policy.mjs';
@@ -20,7 +21,8 @@ export function streamArchiveIdentity(m,{segmentIndex,priceStep,priceStepSource,
  need(Number.isSafeInteger(segmentIndex)&&segmentIndex>=0&&segmentIndex<m.segments.length,'STREAM_ARCHIVE_INDEX');
  need(['original','frozen'].includes(mode)&&Number.isFinite(priceStep)&&priceStep>0&&typeof priceStepSource==='string'&&priceStepSource.length>0&&priceStepSource.length<=200,'STREAM_ARCHIVE_OPTIONS');
  const s=m.segments[segmentIndex],frozen=mode==='frozen';
- const identity=JSON.stringify([VERSION,frozen?EVALUATION:STREAM,frozen?FROZEN:ORIGINAL,frozen?jsonHash(PROTOCOL):null,frozen?PIVOTS:null,frozen?MAX_PIVOT_BUFFER:null,m.manifestSha256,m.auditPlanSha256,m.exchange,m.symbol,m.timeframe,segmentIndex,s.startMs,s.endMs,s.sequenceSha256,priceStep,priceStepSource]);
+ const compact=frozen&&s.bars>MAX_PIVOT_BUFFER&&s.bars<=MAX_COMPACT_PIVOT_BARS;
+ const identity=JSON.stringify([VERSION,frozen?EVALUATION:STREAM,frozen?FROZEN:ORIGINAL,frozen?jsonHash(PROTOCOL):null,frozen?PIVOTS:null,frozen?MAX_PIVOT_BUFFER:null,m.manifestSha256,m.auditPlanSha256,m.exchange,m.symbol,m.timeframe,segmentIndex,s.startMs,s.endMs,s.sequenceSha256,priceStep,priceStepSource,...(compact?[COMPACT,MAX_COMPACT_PIVOT_BARS]:[])]);
  return {id:hash(identity),identity,segment:s,mode};
 }
 export function checkedStreamReport(report,m,opts){
@@ -31,8 +33,9 @@ export function checkedStreamReport(report,m,opts){
  need(keys.every(k=>Number.isSafeInteger(canonical.counts?.[k])&&canonical.counts[k]>=0&&hex(canonical.eventSha256?.[k])),'STREAM_ARCHIVE_SIGNAL_SCOPE');
  if(frozen){
   need(canonical.simulationProtocol===PROTOCOL.id&&canonical.warmupBars===PROTOCOL.warmupBars&&canonical.maxHoldingBars===PROTOCOL.maxHoldingBars&&JSON.stringify(canonical.costs)===JSON.stringify(PROTOCOL.costs)&&canonical.noTuning===true&&canonical.noPortfolioAggregation===true&&canonical.independentSegmentCapital===true&&canonical.scope==='FROZEN_RETROSPECTIVE_DESCRIPTIVE_ONLY'&&KEYS.every(k=>Array.isArray(canonical.simulations?.[k])&&canonical.simulations[k].length===PROTOCOL.costs.length&&canonical.simulations[k].every((v,i)=>v.cost===PROTOCOL.costs[i].id)),'STREAM_ARCHIVE_FROZEN_SCOPE');
-  const expected=x.segment.bars<=PROTOCOL.warmupBars+30?'INSUFFICIENT_PIVOT_CONTEXT':x.segment.bars>MAX_PIVOT_BUFFER?'DEFERRED_LARGE_SEGMENT':'ORIGINAL_PIVOT_COUNTS_VERIFIED';
+  const expected=x.segment.bars<=PROTOCOL.warmupBars+30?'INSUFFICIENT_PIVOT_CONTEXT':x.segment.bars>MAX_COMPACT_PIVOT_BARS?'DEFERRED_LARGE_SEGMENT':'ORIGINAL_PIVOT_COUNTS_VERIFIED';
   need(canonical.pivotDiagnostics?.status===expected&&(expected!=='ORIGINAL_PIVOT_COUNTS_VERIFIED'||canonical.pivotDiagnostics.protocol===PIVOTS),'STREAM_ARCHIVE_PIVOT_SCOPE');
+  if(x.segment.bars>MAX_PIVOT_BUFFER&&x.segment.bars<=MAX_COMPACT_PIVOT_BARS)need(canonical.pivotDiagnostics.implementation===COMPACT&&CHANNELS.every(ch=>canonical.pivotDiagnostics.channels?.[ch]?.events===canonical.counts[ch+'|original']),'STREAM_ARCHIVE_COMPACT_SCOPE');
  }else need(canonical.scope==='ORIGINAL_SIGNAL_HASHES_ONLY','STREAM_ARCHIVE_ORIGINAL_SCOPE');
  JSON.stringify(canonical,(_k,v)=>{if(typeof v==='number')need(Number.isFinite(v),'STREAM_ARCHIVE_NONFINITE');return v;});
  return encodeVerifiedReport(canonical,x.identity,{maxBytes:MAX_BYTES});
