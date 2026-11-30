@@ -4,6 +4,7 @@
 import {readFile} from 'node:fs/promises';
 import {createHash,randomUUID} from 'node:crypto';
 import {storageState} from './storage-policy.mjs';
+import {adaptiveDispatchReadiness} from './adaptive-dispatch-eligibility.mjs';
 import {configuration,MAX_DAILY_CALLS,RESERVE_MICRO_USD} from './llm-research.mjs';
 export const VERSION='CJ_L6_FOREMAN_SHADOW_V1';
 const instance=randomUUID();
@@ -67,7 +68,7 @@ async function readQueue(db,q,env){
  if(!await exists(db,q.table))return {id:q.id,present:false,enabled,priority:q.priority};
  // Table names only from immutable allowlist, no user input.
  const z=await db.query("SELECT count(*)::int AS total,count(*) FILTER(WHERE status='COMPLETED' OR status='VERIFIED')::int AS complete,count(*) FILTER(WHERE status='PENDING')::int AS pending,count(*) FILTER(WHERE status='RETRY')::int AS retry,count(*) FILTER(WHERE status='BLOCKED')::int AS blocked,count(*) FILTER(WHERE status='RUNNING' AND lease_until<=now())::int AS expired_running,count(*) FILTER(WHERE status IN ('PENDING','RETRY','RUNNING') AND attempts >=$1)::int AS exhausted,count(*) FILTER(WHERE attempts<$1 AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now())))::int AS due"+(q.bars?",coalesce(sum(bars) FILTER(WHERE status='VERIFIED'),0)::bigint AS verified_bars,coalesce(sum(bars),0)::bigint AS target_bars":"")+" FROM "+q.table,[q.maxAttempts]);
- const x=z.rows[0];return {id:q.id,present:true,enabled,priority:q.priority,total:Number(x.total),complete:Number(x.complete),pending:Number(x.pending),retry:Number(x.retry),blocked:Number(x.blocked),expiredRunning:Number(x.expired_running),exhausted:Number(x.exhausted),due:Number(x.due),...(q.bars?{verifiedBars:Number(x.verified_bars),targetBars:Number(x.target_bars)}:{})};
+ const x=z.rows[0];const scoped=q.id==='adaptive_research'?await adaptiveDispatchReadiness(db):{};return {id:q.id,present:true,enabled,priority:q.priority,total:Number(x.total),complete:Number(x.complete),pending:Number(x.pending),retry:Number(x.retry),blocked:Number(x.blocked),expiredRunning:Number(x.expired_running),exhausted:Number(x.exhausted),due:Number(x.due),...scoped,...(q.bars?{verifiedBars:Number(x.verified_bars),targetBars:Number(x.target_bars)}:{})};
 }
 export async function runForemanObservation(db,{env=process.env,now=Date.now(),reader=readFile}={}){
  const cap=await db.query('SELECT pg_database_size(current_database())::bigint AS bytes');
