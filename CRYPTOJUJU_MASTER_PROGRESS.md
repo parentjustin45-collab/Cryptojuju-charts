@@ -1,6 +1,6 @@
 # CryptoJuju — registre central d'avancement
 
-Dernière vérification : 2026-11-30, 09:32 EST (14:32 UTC). Responsable de la mise à jour : toute intervention de développement.
+Dernière vérification : 2026-11-30, 09:50 EST (14:50 UTC). Responsable de la mise à jour : toute intervention de développement.
 Ce registre est un **index vivant des preuves**, pas un remplacement des rapports historiques immuables ni un statut temps réel. Lire les fichiers référencés et vérifier les journaux actuels avant toute affirmation de fonctionnement. Inventaire initial contrôlé sur l'arbre GitHub `64324cf54683b8d7a51de1def3ade3d697ed4833` (669 entrées, non tronqué) : plusieurs rapports et feuilles de route spécialisés existaient déjà, aucun registre central à ce nom. Les anciens README et plans datés décrivent leur époque, pas nécessairement le déploiement actuel.
 
 ## Règles obligatoires avant développement — anti-doublons
@@ -62,10 +62,20 @@ Render 2026-11-30 14:32:36 UTC, CJ_HISTORICAL_INTEGRITY_AUDIT : 1946/2262 unité
 
 ## Prochain travail autorisé à préparer — intégration, pas réécriture
 
-1. Raccorder la couche segmentée auditée au **streaming-originals** existant, avec état conservé entre pages et réinitialisé uniquement à un vrai gap enregistré. Réutiliser les moteurs d'évaluation et diagnostics existants; vérifier les écarts spécifiques à la segmentation (warmup, limites de pivots et horizons). Ne pas augmenter simplement MAX_BARS, ni reconstruire les algorithmes.
+1. Raccordement initial DEV/CI réalisé (voir mise à jour ci-dessous). Raccorder les métriques/diagnostics à la couche segmentée utilisant **streaming-originals** existant, avec état conservé entre pages et réinitialisé uniquement à un vrai gap enregistré. Réutiliser les moteurs d'évaluation et diagnostics existants; vérifier les écarts spécifiques à la segmentation (warmup, limites de pivots et horizons). Ne pas augmenter simplement MAX_BARS, ni reconstruire les algorithmes.
 2. Déterminer une stratégie mémoire bornée pour les labels/rapports (pages/objets compressés et preuves de couverture); préserver les identités source, moteur/paramètres et les règles de dédoublonnage. Checkpoint de redémarrage ou reprise idempotente d'un segment entier : à concevoir, non validé.
 3. Garder les expérimentations segmentées désactivées jusqu'à l'audit global terminé et validation de l'intégration. Séparer les données d'entraînement des historiques réservés à l'évaluation; ne pas envoyer de résultats holdout aux agents de tuning. Vérifier les pas de prix propres aux sources avant étude de performance.
 4. Valider le prochain cycle réel du contremaître; ne pas augmenter budget ni modifier cadence sans décision explicite.
 5. Valider un premier rapport segmenté réel et sa relecture PostgreSQL avant toute planification autonome. Le lecteur/archivage de ce matin a été testé sur fixtures uniquement. Les 175296 barres streaming ont déjà été testées en CI : seuls les tests nouveaux de raccordement et de non-régression nécessaires sont à effectuer.
 
 Ce registre n'active aucune tâche, ne déclenche aucune écriture de données de marché, et ne remplace pas la vérification du code ou des logs.
+
+
+## Mise à jour 30 novembre 2026 — 09:50 EST : raccordement streaming segmenté
+
+- DEV : `backtest/agents/render/historical-segmented-stream.mjs` (commit `a6b9cb5dc033784fb6ca76959c4e8b66b5dcb108`), tests `historical-segmented-stream.test.mjs` (commit `324eda5ab4f568af6ef0414faebd6d61ba3238fc`).
+- Réutilise `streaming-period.mjs` et `streaming-originals.mjs` inchangés. Un moteur neuf par vrai segment, pas par page. L'identité du rapport est indépendante de la pagination; nombre de pages en métadonnée. Relecture de la séquence SHA du manifeste audité, vérification des gaps et holds avant/après, garde mémoire 240 Mio, refus si audit incomplet ou activation absente.
+- CI isolée [46443431263](https://github.com/parentjustin45-collab/Cryptojuju-charts/actions/runs/46443431263), job 141934312279, **3/3 PASS** à 14:50:37 UTC. Nouvelle intégration testée sur 20501 barres synthétiques dans un segment, pages 1000/2173, second segment indépendant après gap, Binance/Bitunix et refus de source modifiée/gap/hold/mémoire. Pas de répétition des tests historiques de 175296 barres déjà validés.
+- Ce raccordement n'est PAS un nouveau moteur de performance ni un backtest réel complet. Il produit les comptes et SHA des signaux originaux uniquement; la limite 20000 du replay par tableaux demeure pour cette ancienne voie. La nouvelle voie ne la reprend pas. Le plafond 2000000 reste théorique; test d'intégration réel cinq ans, métriques/pivots streaming bornés, archivage réel et reprise persistante restent à valider. Aucun changement des moteurs existants, de Render, de main ou du budget.
+- Audit réel dernier rapport 14:42:39 UTC : 1955/2262, 307 restantes, 0 review, 1791207 barres réauditées (Binance 1280806 + Bitunix core 510401; plus ancien 0/123517). Scope inchangé.
+- Prochaine action : examiner les évaluateurs `streaming-frozen.mjs`, `state-pivot-observer.mjs`, `historical-state-diagnostics.mjs` et mécanismes d'archives existants; raccorder les métriques et diagnostics nécessaires en mémoire bornée à cette voie, avec séparation des périodes d'évaluation, sans recalculer inutilement les historiques déjà étudiés. Ensuite valider l'archivage et la reprise idempotente. Activation réelle uniquement après audit et approbation.
