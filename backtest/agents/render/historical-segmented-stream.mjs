@@ -8,6 +8,8 @@ import {VERSION as ENGINE,CHANNELS} from './streaming-originals.mjs';
 import {createFrozenEvaluation,VERSION as FROZEN,KEYS} from './streaming-frozen.mjs';
 import {PROTOCOL} from './prospective-validation.mjs';
 import {classifySegmentPivots} from './historical-segmented-pivots.mjs';
+import {createCompactPivotObserver,MAX_BARS as MAX_COMPACT_PIVOT_BARS} from './historical-segmented-pivot-compact.mjs';
+export {MAX_COMPACT_PIVOT_BARS};
 import {buildAuditedSegmentManifest,VERSION as INPUT} from './historical-segmented-input.mjs';
 import {heldAnomalies} from './historical-anomaly-registry.mjs';
 import {VERIFIED_INTERVALS} from '../research-batch.mjs';
@@ -45,11 +47,13 @@ export async function replayManifestSegment(db,m,{segmentIndex,priceStep,priceSt
  try{
   guard();
   need((await holds()).length===0,'SEGMENT_STREAM_NEW_HOLD');
+  const compact=frozen&&s.bars>MAX_PIVOT_BUFFER&&s.bars<=MAX_COMPACT_PIVOT_BARS?createCompactPivotObserver({bars:s.bars,warmup:PROTOCOL.warmupBars,intervalMs:m.intervalMs}):null;
   let rows=0,lastTime=null;
   const bars=[],events=Object.fromEntries(CHANNELS.map(ch=>[ch,[]]));
   const replay=await streamVerifiedPeriod(db,{exchange,symbol:m.symbol,timeframe:m.timeframe,startMs:s.startMs,endMs:s.endMs,priceStep,pageSize,...(frozen?{replayFactory:opts=>createFrozenEvaluation({...opts,startIndex:PROTOCOL.warmupBars})}:{}),onRow:(out,b)=>{
    rows++;lastTime=b.time;
    if(bufferPivots){bars.push(b);for(const ch of CHANNELS)events[ch].push(...out[ch+'|original']);}
+   if(compact)compact.consume(b,Object.fromEntries(CHANNELS.map(ch=>[ch,out[ch+'|original']])));
    if(rows%1000===0)guard();
   }});
   guard();
@@ -63,6 +67,7 @@ export async function replayManifestSegment(db,m,{segmentIndex,priceStep,priceSt
     need(CHANNELS.every(ch=>p.channels[ch].counts.events===replay.counts[ch+'|original']),'SEGMENT_FROZEN_PIVOT_COUNTS');
     pivots={status:'ORIGINAL_PIVOT_COUNTS_VERIFIED',protocol:p.protocol,spec:p.spec,channels:Object.fromEntries(CHANNELS.map(ch=>[ch,p.channels[ch].counts]))};
    }
+   if(compact){guard();pivots=compact.finish();guard();need(CHANNELS.every(ch=>pivots.channels[ch].events===replay.counts[ch+'|original']),'SEGMENT_FROZEN_PIVOT_COUNTS');}
    const result={protocol:EVALUATION,status:'AUDITED_SEGMENT_FROZEN_EVALUATION_VERIFIED',engine:FROZEN,simulationProtocol:PROTOCOL.id,manifestSha256:m.manifestSha256,auditPlanSha256:m.auditPlanSha256,exchange:m.exchange,symbol:m.symbol,timeframe:m.timeframe,segmentIndex,segment:s,priceStep,priceStepSource,warmupBars:PROTOCOL.warmupBars,costs:PROTOCOL.costs,maxHoldingBars:PROTOCOL.maxHoldingBars,counts:replay.counts,eventSha256:replay.eventSha256,warningStats:replay.warningStats,simulations:replay.simulations,pivotDiagnostics:pivots,scope:'FROZEN_RETROSPECTIVE_DESCRIPTIVE_ONLY',limitations:PROTOCOL.limitations,independentSegmentCapital:true,noPortfolioAggregation:true,noTrainingExport:true,noTuning:true,noSyntheticBars:true,noCrossGapReplay:true,noTrading:true,noPromotion:true};
    // Do not silently turn overflow or nonfinite simulation values into JSON null.
    JSON.stringify(result,(_k,v)=>{if(typeof v==='number')need(Number.isFinite(v),'SEGMENT_FROZEN_NONFINITE');return v;});
