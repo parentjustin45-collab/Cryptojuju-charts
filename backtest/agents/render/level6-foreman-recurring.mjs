@@ -29,6 +29,7 @@ export function closeCycle(ai,rows,utcDay,created,now){
  return {id:'R1',kind:'verified_prior_cycle',cycleProtocol:VERSION,aiSha256:ai.sha,utcDay,missions,verifiedMissions:rows.length,deferredMissions:tasks.length-rows.length,noValidationOutcomeExport:true};
 }
 async function schema(db){
+ await db.query("CREATE TABLE IF NOT EXISTS cj_l6_foreman_renewal_approvals (utc_day date PRIMARY KEY,ai_sha256 char(64) UNIQUE NOT NULL,report text NOT NULL,report_sha256 char(64) NOT NULL,created_at timestamptz NOT NULL DEFAULT now())");
  await db.query("CREATE TABLE IF NOT EXISTS cj_l6_foreman_cycle_closures (utc_day date PRIMARY KEY,ai_sha256 char(64) UNIQUE NOT NULL,report text NOT NULL,report_sha256 char(64) NOT NULL,created_at timestamptz NOT NULL DEFAULT now())");
 }
 async function planFor(db,d){
