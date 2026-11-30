@@ -6,6 +6,7 @@ import {dailyParent} from './level6-foreman-ai.mjs';
 import {verifyObservation,verifyAi,simulateAdmission,VERSION as SHADOW_VERSION,POLICY as SHADOW_POLICY} from './level6-foreman-dispatch-shadow.mjs';
 import {resourceSample,resourcePressure} from './level6-foreman.mjs';
 import {storageState} from './storage-policy.mjs';
+import {adaptiveDispatchReady} from './adaptive-dispatch-eligibility.mjs';
 import {runExpansionBatch,VERSION as EXPANSION_PROTOCOL} from './level6-expansion-worker.mjs';
 import {runBinanceBatch,PROTOCOL as BINANCE_PROTOCOL} from './binance-library.mjs';
 import {runAdaptiveResearch,DISPATCH_TIMEFRAMES,VERSION as ADAPTIVE_VERSION} from './adaptive-research.mjs';
@@ -82,7 +83,7 @@ export async function runApprovedDispatch(db,{env=process.env,now=Date.now(),sam
  if(admission.status!=='ADMITTED')return {...admission,executedTasks:0,paidCalls:0};
  const task=admission.task,spec=TASKS[task];
  // Fixed allowlist only; require live queue eligibility before reserving.
- const ready=task==='adaptive_research'?await db.query("SELECT 1 FROM cj_adaptive_research WHERE source='Bitunix' AND timeframe=ANY($1::text[]) AND attempts<3 AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now())) LIMIT 1",[DISPATCH_TIMEFRAMES]):await db.query("SELECT 1 FROM "+spec.table+" WHERE protocol=$1 AND attempts<5 AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now())) LIMIT 1",[spec.protocol]);
+ const ready=task==='adaptive_research'?await adaptiveDispatchReady(db):await db.query("SELECT 1 FROM "+spec.table+" WHERE protocol=$1 AND attempts<5 AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now())) LIMIT 1",[spec.protocol]);
  if(!ready.rowCount)return {status:'DISPATCH_NO_LIVE_WORK',task,executedTasks:0,paidCalls:0};
  await db.query("CREATE TABLE IF NOT EXISTS cj_l6_foreman_dispatches (ai_sha256 char(64) PRIMARY KEY,utc_day date UNIQUE NOT NULL,manifest text NOT NULL,manifest_sha256 char(64) NOT NULL,status text NOT NULL,report text,report_sha256 char(64),created_at timestamptz NOT NULL DEFAULT now(),finished_at timestamptz)");
  const manifest={version:VERSION,aiSha256:ai.sha,observationSha256:obsRow.sha,shadowSha256:sh.rows[0].sha,task,bounds:admission.bounds,utcDay:new Date(now).toISOString().slice(0,10),live,storage,noPaidCalls:true,noScheduleChanges:true,noPromotion:true,noTrading:true};
