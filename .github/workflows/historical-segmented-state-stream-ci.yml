@@ -1,0 +1,17 @@
+name: Streaming signal detail parity
+on:
+  push:
+    branches: [dev/segmented-state-stream-ci]
+permissions:
+  contents: read
+jobs:
+  detail:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix backtest/agents/render --no-audit --no-fund
+      - run: node --test backtest/agents/render/historical-segmented-state-stream.test.mjs backtest/agents/render/historical-segmented-pivot-compact.test.mjs backtest/agents/render/historical-segmented-frozen.test.mjs
