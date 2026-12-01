@@ -11,13 +11,16 @@
 import {spawn} from 'node:child_process';
 import {writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
+import {calculateCjCipherWaveTrend} from './agents/cj-cipher-wavetrend-v1.mjs';
+import assert from 'node:assert/strict';
 import {makeBitunixFetchPage} from './bitunix-adapter.mjs';
 import {normalizeCandles,publicQuality,STEP_MS} from './ohlc-parity-core.mjs';
 import {normalizeBitunixOpenEnvelope} from './ohlc-bitunix-open-envelope.mjs';
-const SYMBOL=process.env.CJ_SYMBOL||'BTCUSDT',betaScope=process.env.CJ_AUDIT_SCOPE==='BETA_30M_DAILY',TFS=betaScope?['30m','1d']:['15m','1h','4h'],N=480;
+const cipherScope=process.env.CJ_AUDIT_SCOPE==='BETA_CIPHER_LIVE';
+const SYMBOL=process.env.CJ_SYMBOL||'BTCUSDT',betaScope=process.env.CJ_AUDIT_SCOPE==='BETA_30M_DAILY',TFS=cipherScope?['15m','30m','1h','4h','1d']:betaScope?['30m','1d']:['15m','1h','4h'],N=480;
 if(!['BTCUSDT','ETHUSDT','SOLUSDT'].includes(SYMBOL))throw Error('Unsupported audited symbol');
 const at=Date.now(),iso=t=>new Date(t).toISOString(),sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const result={protocol:'CJ_DEV_REAL_FRONTEND_DERIVED_OHLC_PARITY_V1',branch:betaScope?'dev/beta-audit-v1.26.0':'dev/v1.26.0',auditScope:betaScope?'BETA_30M_DAILY':'ORIGINAL',
+const result={protocol:'CJ_DEV_REAL_FRONTEND_DERIVED_OHLC_PARITY_V1',branch:betaScope?'dev/beta-audit-v1.26.0':'dev/v1.26.0',auditScope:cipherScope?'BETA_CIPHER_LIVE':betaScope?'BETA_30M_DAILY':'ORIGINAL',
  startedUTC:iso(at),symbol:SYMBOL,closedBarsEach:N,source:'Bitunix Futures LAST_PRICE',
  noTrading:true,mainUnchanged:true,
  independence:'Bitunix official REST and CryptoJuju proxy come from SAME EXCHANGE; no independent TradingView validation',
@@ -60,7 +63,47 @@ try{
   r.fulfill({path:'node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.js',contentType:'text/javascript'}));
  await page.goto(base+'/index.html?cjdiag=1',{waitUntil:'domcontentloaded',timeout:45000});
  await page.waitForFunction(()=>typeof cards!=='undefined'&&cards[0]?.cs&&cards[0]?.el,{timeout:30000});
- for(const tf of TFS){
+ if(cipherScope){
+  // A controlled navigation with real REST, not an independent OHLC re-audit.
+  // Disable websocket packets during the historical snapshot to isolate calculation.
+  await page.evaluate(()=>{for(const o of cards)stopLive(o);});
+  await page.routeWebSocket('**/*',ws=>ws.onMessage(()=>{}));
+  const cases=[...TFS.map(tf=>({symbol:'BTCUSDT',tf})),{symbol:'ETHUSDT',tf:'1h'},{symbol:'SOLUSDT',tf:'1h'},{symbol:'BTCUSDT',tf:'1h'}];
+  for(const {symbol,tf} of cases){
+   const out={symbol,tf,status:'PENDING'};result.timeframes.push(out);
+   try{
+    const snap=await page.evaluate(async({tf,symbol})=>{
+     const o=cards[0];stopLive(o);o.el.querySelector('.sym').innerHTML='<option selected>'+symbol+'</option>';o.el.querySelector('.tf').value=tf;
+     for(const key of ['vector','speed','frank','momfusion','cipher'])o.el.querySelector('[data-x="'+key+'"]').checked=true;
+     await load(o);stopLive(o);
+     // Wait only for the exact module imported by the existing UI.
+     for(let i=0;i<80&&(!cjCipherModule||!o.cjCipherRows?.length);i++)await new Promise(r=>setTimeout(r,50));
+     const chart=o.data.map(b=>({...b})),cutoff=bucketTime(Math.floor(Date.now()/1000),tf);
+     const finiteSeries=s=>s.data().filter(v=>Number.isFinite(v.value)).map(v=>({time:v.time,value:v.value}));
+     const allTimes=new Set(chart.map(b=>b.time));
+     const ownMarkers=vectorAIT(chart,tf).markers,actualMarkers=o.cs.markers();
+     return {symbol,tf,source:o.historySource,quality:o.cjHistoryQuality?.status,chart,cutoff,rows:o.cjCipherRows,
+      series:{wt1:finiteSeries(o.cipherSeries.wt1),wt2:finiteSeries(o.cipherSeries.wt2),delta:finiteSeries(o.cipherSeries.delta)},
+      dots:o.cipherSeries.wt2.markers().map(d=>({time:d.time,color:d.color})),
+      allFive:['vector','speed','frank','momfusion','cipher'].every(k=>o.el.querySelector('[data-x="'+k+'"]').checked)&&!!o.frankCh&&!!o.momCh&&!!o.cipherCh,
+      vectorMatches:JSON.stringify(actualMarkers)===JSON.stringify(ownMarkers),
+      unique:allTimes.size===chart.length,sorted:chart.every((b,i)=>i===0||b.time>chart[i-1].time),
+      oscillatorTimes:[o.momSeries,o.frankMain].every(s=>s.data().every(b=>allTimes.has(b.time))),
+      visible:o.el.querySelector('.cipherPane').getBoundingClientRect().height>0};
+    },{symbol,tf});
+    const closed=snap.chart.filter(b=>b.time<snap.cutoff),expected=calculateCjCipherWaveTrend(closed);
+    const expectedSeries=k=>expected.filter(v=>Number.isFinite(v[k])).map(v=>({time:v.time,value:v[k]}));
+    assert.ok(snap.source.startsWith('Bitunix')&&['CLEAN_RAW','DERIVED_WITH_RAW_PROVENANCE'].includes(snap.quality));
+    assert.ok(closed.length>=480&&snap.allFive&&snap.unique&&snap.sorted&&snap.oscillatorTimes&&snap.visible);
+    assert.deepEqual(snap.rows,expected);
+    for(const [k,v] of [['wt1','wt1'],['wt2','wt2'],['delta','displayWaveDifference']])assert.deepEqual(snap.series[k],expectedSeries(v));
+    assert.deepEqual(snap.dots,expected.filter(x=>x.dotColor).map(x=>({time:x.time,color:x.dotColor==='lime'?'#39ff88':'#ff5c78'})));
+    assert.ok(snap.vectorMatches);
+    Object.assign(out,{status:'PASS_CIPHER_REAL_REST',closed:closed.length,green:snap.dots.filter(d=>d.color==='#39ff88').length,red:snap.dots.filter(d=>d.color==='#ff5c78').length,source:snap.source,quality:snap.quality,allFive:true,vectorMatches:true,unique:true,sorted:true,exactSeries:true});
+   }catch(e){out.status='FAIL';out.error=String(e.message).slice(0,700);}
+   console.log('CIPHER_REAL_CASE '+JSON.stringify(out));
+  }
+ }else for(const tf of TFS){
   const step=STEP_MS[tf],open=Math.floor(at/step)*step;
   const w={startTime:open-step-(N*step),endTime:open-step,intervalMs:step};
   const out={tf,expected:N,fromUTC:iso(w.startTime),toExclusiveUTC:iso(w.endTime),
@@ -186,9 +229,7 @@ try{
  await ctx.close();
 }catch(e){result.errors.push('FATAL: '+String(e?.stack??e))}
 finally{
- result.status=result.errors.length||result.timeframes.length!==TFS.length||
-  result.timeframes.some(x=>x.status!=='PASS_DERIVED_WITH_RAW_PROVENANCE')?
-  'FAIL_OR_INCOMPLETE':'PASS_REAL_FRONTEND_SOURCE_DERIVED_PARITY';
+ result.status=cipherScope?(result.errors.length||result.timeframes.length!==8||result.timeframes.some(x=>x.status!=='PASS_CIPHER_REAL_REST')?'FAIL_OR_INCOMPLETE':'PASS_CIPHER_REAL_REST'):result.errors.length||result.timeframes.length!==TFS.length||result.timeframes.some(x=>x.status!=='PASS_DERIVED_WITH_RAW_PROVENANCE')?'FAIL_OR_INCOMPLETE':'PASS_REAL_FRONTEND_SOURCE_DERIVED_PARITY';
  result.completedUTC=iso(Date.now());
  await writeFile('cj-derived-frontend-parity-report.json',JSON.stringify(result,null,2)+'\n');
  console.log('SUMMARY '+JSON.stringify({status:result.status,frames:result.timeframes.map(x=>({
@@ -198,5 +239,5 @@ finally{
  })),errors:result.errors}).slice(0,15000));
  try{await browser?.close()}catch{}
  try{server?.kill()}catch{}
- if(result.status!=='PASS_REAL_FRONTEND_SOURCE_DERIVED_PARITY')process.exitCode=2;
+ if(!['PASS_REAL_FRONTEND_SOURCE_DERIVED_PARITY','PASS_CIPHER_REAL_REST'].includes(result.status))process.exitCode=2;
 }
