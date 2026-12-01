@@ -25,7 +25,7 @@ export const DAILY_PROOF=Object.freeze({planSha:'06eeb3eb66d1b2564a5301bac192578
 export const FOUR_HOUR_PROOF=Object.freeze({planSha:'95a5785061de89c63f9bd2d6b95d9392e4b94849fe66327559db045af04f482d',missionId:'c191d46d40ae67e0c7ba5f9053755bd16497a8cd550a83c8828853efc90f3b6d',receiptSha:'abadf0a5f3cc2e6955a98746f3008bf8c6c7ba4f08042189dc54527357716b5c',archiveId:'497f1977d63716cd0fb5643b28f9e19cd699e371ad3bf518f8d9d9ea078367f5',detailId:'de4749c91d839bf3ecef40bb4c2093641075ebe1644843c57e79123ae77d0b4e'});
 export const NEXT_TIMEFRAMES=Object.freeze(['1h','30m','15m']);
 export const BTC_LONG_BARS=Object.freeze({'4h':5280,'1h':21129,'30m':42261,'15m':84525});
-export async function verifyCompletedDailyPilot(db,proof=DAILY_PROOF){
+export async function verifyCompletedDailyPilot(db,proof=DAILY_PROOF,scope={symbol:'BTCUSDT',segmentIndex:0,bars:877,timeframe:'1d'}){
  const q=await db.query("SELECT status,attempts,report,trim(report_sha) AS sha FROM cj_segment_stream_missions WHERE plan_sha=$1 AND id=$2",[proof.planSha,proof.missionId]);
  need(q.rowCount===1&&q.rows[0].status==='COMPLETED'&&q.rows[0].sha===proof.receiptSha&&sha(q.rows[0].report)===proof.receiptSha,'PRIOR_DAILY_RECEIPT');
  const r=JSON.parse(q.rows[0].report);
@@ -33,7 +33,7 @@ export async function verifyCompletedDailyPilot(db,proof=DAILY_PROOF){
  const p=await readSegmentArchive(db,r.archiveId);
  need(p.rowCount===1&&sha(p.rows[0].identity)===r.archiveId&&p.rows[0].report_sha===r.archiveReportSha256&&Number(p.rows[0].raw_bytes)>0&&Number(p.rows[0].raw_bytes)<=1048576,'PRIOR_DAILY_PARENT');
  const row=p.rows[0],raw=gunzipSync(row.report_gzip,{maxOutputLength:1048576}),parent=verifyArchive(row,encodeVerifiedReport(JSON.parse(raw),row.identity,{maxBytes:1048576}));
- need(parent.exchange==='BITUNIX'&&parent.symbol==='BTCUSDT'&&parent.timeframe==='1d'&&parent.segmentIndex===0&&parent.segment.bars===877&&parent.noTrainingExport===true&&parent.noTrading===true&&Object.values(parent.simulations).flat().length===39,'PRIOR_DAILY_PARENT_SCOPE');
+ need(parent.exchange==='BITUNIX'&&parent.symbol===scope.symbol&&parent.timeframe===scope.timeframe&&parent.segmentIndex===scope.segmentIndex&&parent.segment.bars===scope.bars&&parent.noTrainingExport===true&&parent.noTrading===true&&Object.values(parent.simulations).flat().length===39,'PRIOR_DAILY_PARENT_SCOPE');
  const detail=await readIndex(db,parent);
  need(detail&&detail.id===r.detailArchiveId&&detail.reportSha256===r.detailReportSha256,'PRIOR_DAILY_DETAIL');
  const count=await db.query("SELECT count(*)::int AS n FROM cj_segmented_historical_reports WHERE id=$1 OR identity LIKE $2",[r.archiveId,JSON.stringify(['CJ_SEGMENT_STATE_DETAIL_V1',parent.reportSha256]).slice(0,-1)+',%']);
@@ -42,7 +42,7 @@ export async function verifyCompletedDailyPilot(db,proof=DAILY_PROOF){
 }
 // Re-read the completed long report and every compressed page, with no
 // candle queries or writes. A missing or altered predecessor cannot authorize work.
-export async function verifyCompletedLongPilot(db,{planSha,missionId,receiptSha,archiveId,detailId,timeframe='4h'}){
+export async function verifyCompletedLongPilot(db,{planSha,missionId,receiptSha,archiveId,detailId,timeframe='4h'},scope={symbol:'BTCUSDT',segmentIndex:0,bars:BTC_LONG_BARS[timeframe]}){
  const q=await db.query("SELECT status,attempts,report,trim(report_sha) AS sha FROM cj_segment_stream_missions WHERE plan_sha=$1 AND id=$2",[planSha,missionId]);
  need(q.rowCount===1&&q.rows[0].status==='COMPLETED'&&hex(q.rows[0].sha)&&sha(q.rows[0].report)===q.rows[0].sha&&(!receiptSha||q.rows[0].sha===receiptSha),'PRIOR_LONG_RECEIPT');
  const r=JSON.parse(q.rows[0].report);
@@ -50,7 +50,7 @@ export async function verifyCompletedLongPilot(db,{planSha,missionId,receiptSha,
  const p=await readSegmentArchive(db,r.archiveId);
  need(p.rowCount===1&&sha(p.rows[0].identity)===r.archiveId&&p.rows[0].report_sha===r.archiveReportSha256&&Number(p.rows[0].raw_bytes)>0&&Number(p.rows[0].raw_bytes)<=1048576,'PRIOR_LONG_PARENT');
  const row=p.rows[0],raw=gunzipSync(row.report_gzip,{maxOutputLength:1048576}),parent=verifyArchive(row,encodeVerifiedReport(JSON.parse(raw),row.identity,{maxBytes:1048576}));
- need(parent.exchange==='BITUNIX'&&parent.symbol==='BTCUSDT'&&parent.timeframe===timeframe&&parent.segmentIndex===0&&parent.segment.bars===BTC_LONG_BARS[timeframe]&&parent.noTrainingExport===true&&parent.noTrading===true&&Object.values(parent.simulations).flat().length===39,'PRIOR_LONG_PARENT_SCOPE');
+ need(parent.exchange==='BITUNIX'&&parent.symbol===scope.symbol&&parent.timeframe===timeframe&&parent.segmentIndex===scope.segmentIndex&&parent.segment.bars===scope.bars&&parent.noTrainingExport===true&&parent.noTrading===true&&Object.values(parent.simulations).flat().length===39,'PRIOR_LONG_PARENT_SCOPE');
  const detail=await verifyLongIndex(db,parent);
  need(detail&&detail.id===r.detailArchiveId&&detail.reportSha256===r.detailReportSha256,'PRIOR_LONG_DETAIL');
  const pages=Object.values(detail.channels).reduce((n,c)=>n+c.pages,0),labels=Object.values(detail.channels).reduce((n,c)=>n+c.labels,0);
@@ -114,16 +114,18 @@ export async function archivedPrecision(db,j){
  need(report.sourceSequenceSha256===r.source_sha&&Number.isFinite(report.priceStep)&&report.priceStep>0,'MISSION_PRECISION_VALUE');
  return {priceStep:report.priceStep,priceStepSource:'ARCHIVED_BITUNIX_RESEARCH_STEP:'+r.sha};
 }
-export async function executeMission(pool,j,env){
- const m=await buildAuditedSegmentManifest(pool,{exchange:j.exchange,symbol:j.symbol,timeframe:j.timeframe,env});
+export async function executeMission(pool,j,env,manifest=null){
+ const m=manifest??await buildAuditedSegmentManifest(pool,{exchange:j.exchange,symbol:j.symbol,timeframe:j.timeframe,env});
  if(m.status!=='AUDITED_SEGMENT_MANIFEST_VERIFIED')return m;
  need(m.manifestSha256===j.manifestSha256,'MISSION_MANIFEST_CHANGED');
  const s=m.segments[j.segmentIndex];
- const long=j.timeframe==='4h'||NEXT_TIMEFRAMES.includes(j.timeframe);
- need(s&&(long?s.bars===BTC_LONG_BARS[j.timeframe]&&s.bars>DETAIL_LIMIT&&s.bars<=LONG_LIMIT:s.bars<=DETAIL_LIMIT&&s.bars>PROTOCOL.warmupBars+30),'MISSION_PILOT_SIZE');
+ const expanded=j.detailRoute!==undefined;
+ const long=expanded?j.detailRoute==='LONG_V2':j.timeframe==='4h'||NEXT_TIMEFRAMES.includes(j.timeframe);
+ if(expanded)need(j.exchange==='BITUNIX'&&FIVE_CRYPTO_SYMBOLS.includes(j.symbol)&&j.symbol!=='BTCUSDT'&&['LONG_V2','SHORT_V1'].includes(j.detailRoute)&&j.bars===s?.bars&&hex(j.expectedArchiveId),'MISSION_EXPANSION_SCOPE');
+ need(s&&(long?(expanded||s.bars===BTC_LONG_BARS[j.timeframe])&&s.bars>DETAIL_LIMIT&&s.bars<=LONG_LIMIT:s.bars<=DETAIL_LIMIT&&s.bars>PROTOCOL.warmupBars+30),'MISSION_PILOT_SIZE');
  const price=await archivedPrecision(pool,j),opts={segmentIndex:j.segmentIndex,mode:j.mode,...price,env};
  const id=streamArchiveIdentity(m,opts).id;
- if(long)need(id===j.expectedArchiveId,'MISSION_LONG_ARCHIVE_CHANGED');
+ if(long||expanded)need(id===j.expectedArchiveId,'MISSION_LONG_ARCHIVE_CHANGED');
  const r=await archiveVerifiedStreamManifest(pool,m,opts);
  if(!['STREAM_REPORT_ARCHIVED_VERIFIED','STREAM_REPORT_ALREADY_ARCHIVED_VERIFIED'].includes(r.status))return r;
  need(r.id===id&&hex(r.reportSha256)&&r.noTrainingExport===true,'MISSION_ARCHIVE_RECEIPT');
@@ -138,7 +140,7 @@ export async function executeMission(pool,j,env){
 export async function finishMission(db,plan,j,result){
  const ok=result.status==='MISSION_REPORT_AND_DETAILS_VERIFIED';
  const report=JSON.stringify({protocol:VERSION,planSha:plan.hash,missionId:j.id,status:result.status,archiveId:ok?result.id:null,archiveReportSha256:ok?result.reportSha256:null,detailArchiveId:ok?result.detailId:null,detailReportSha256:ok?result.detailReportSha256:null,noTrainingExport:true,noPromotion:true,noTrading:true,paidCalls:0});
- if(ok)need(hex(result.id)&&hex(result.reportSha256)&&hex(result.detailId)&&hex(result.detailReportSha256)&&result.detailId===sha(JSON.stringify([(j.timeframe==='4h'||NEXT_TIMEFRAMES.includes(j.timeframe))?'CJ_STREAM_STATE_DETAIL_V2':'CJ_SEGMENT_STATE_DETAIL_V1',result.reportSha256,'INDEX',null,null]))&&result.noTrainingExport===true,'MISSION_BAD_RECEIPT');
+ if(ok)need(hex(result.id)&&hex(result.reportSha256)&&hex(result.detailId)&&hex(result.detailReportSha256)&&result.detailId===sha(JSON.stringify([(j.detailRoute!==undefined?j.detailRoute==='LONG_V2':j.timeframe==='4h'||NEXT_TIMEFRAMES.includes(j.timeframe))?'CJ_STREAM_STATE_DETAIL_V2':'CJ_SEGMENT_STATE_DETAIL_V1',result.reportSha256,'INDEX',null,null]))&&result.noTrainingExport===true,'MISSION_BAD_RECEIPT');
  const next=ok?'COMPLETED':j.attempts>=3?'BLOCKED':'RETRY';
  const q=await db.query("UPDATE cj_segment_stream_missions SET status=$4,report=$5,report_sha=$6,error=$7,lease_token=NULL,lease_until=CASE WHEN $4='RETRY' THEN now()+interval '1 hour' ELSE NULL END WHERE plan_sha=$1 AND id=$2 AND lease_token=$3 AND status='RUNNING' RETURNING id",[plan.hash,j.id,j.token,next,report,sha(report),ok?null:result.status]);
  need(q.rowCount===1,'MISSION_LEASE_LOST');
