@@ -1,0 +1,27 @@
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import {createBetaServer,newInvite,parseAccounts} from './gateway.mjs';
+const invite=newInvite(),accounts=parseAccounts(JSON.stringify({tester:invite.sha256}));
+const steps={'15m':900,'30m':1800,'1h':3600,'4h':14400,'1d':86400};
+let upstream=0;
+const server=await createBetaServer({accounts,requireHttps:false,fetchImpl:async url=>{
+ upstream++;const u=new URL(url),tf=u.searchParams.get('interval'),step=steps[tf]||900,end=Number(u.searchParams.get('endTime'))||Date.now(),last=Math.floor(end/1000/step)*step;
+ const data=Array.from({length:200},(_,i)=>{const time=last-(199-i)*step,v=100+Math.sin(time/step/7)*4;return {time:time*1000,open:v,high:v+2,low:v-2,close:v+.1,volume:1000};});
+ return new Response(JSON.stringify({code:0,data}),{headers:{'content-type':'application/json'}});
+}});
+server.listen(0,'127.0.0.1');await once(server,'listening');const url='http://127.0.0.1:'+server.address().port;
+const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+try{
+ const ctx=await browser.newContext({httpCredentials:{username:'tester',password:invite.token},locale:'fr-CA',timezoneId:'America/Toronto',viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ await ctx.routeWebSocket('**/*',ws=>ws.onMessage(()=>{}));const page=await ctx.newPage(),errors=[],external=[];
+ page.on('pageerror',e=>errors.push(String(e)));page.on('request',r=>{if(!r.url().startsWith(url+'/'))external.push(r.url())});
+ await page.goto(url+'/',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>typeof cards!=='undefined'&&cards[0].data.length===500,null,{timeout:30000});
+ const state=await page.evaluate(()=>({symbols:WATCHLIST.map(x=>x.symbol),tfs:Object.values(frames),bars:cards[0].data.length,hidden:cards.slice(1).every(o=>o.cjSuspended),health:document.querySelector('#apiHealth').textContent}));
+ assert.deepEqual(state.symbols,['BTCUSDT','ETHUSDT','SOLUSDT']);assert.equal(state.tfs.length,5);assert.ok(state.hidden);
+ await page.locator('#grid .card').first().locator('.indBtn').click();await page.locator('#grid .card').first().locator('input[data-x="cipher"]').check();
+ await page.waitForFunction(()=>cards[0].cjCipherRows?.length>=480,null,{timeout:15000});
+ assert.deepEqual(errors,[]);assert.deepEqual(external,[]);console.log('CJ_PRIVATE_BETA_BROWSER '+JSON.stringify({status:'PASS',...state,cipher:true,upstream,externalHttp:external.length,pageErrors:errors.length}));
+ await ctx.close();
+}finally{await browser.close();await new Promise(r=>server.close(r));}

@@ -1,0 +1,19 @@
+{
+  "name": "cryptojuju-private-beta-candidate",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node gateway.mjs",
+    "test": "node --test gateway.test.mjs",
+    "invite": "node gateway.mjs invite"
+  },
+  "dependencies": {
+    "lightweight-charts": "4.2.2"
+  },
+  "devDependencies": {
+    "playwright": "1.56.1"
+  }
+}

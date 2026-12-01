@@ -1,0 +1,21 @@
+name: Private beta gateway isolated audit
+on:
+  push:
+    branches: [dev/beta-audit-v1.26.0]
+    paths: ['beta/**', '.github/workflows/beta-private-gateway.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gateway:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix beta --no-audit --no-fund --no-package-lock
+      - run: node --test beta/gateway.test.mjs
+      - run: cd beta && npx playwright install chromium --only-shell
+      - run: node beta/gateway-browser.test-run.mjs
