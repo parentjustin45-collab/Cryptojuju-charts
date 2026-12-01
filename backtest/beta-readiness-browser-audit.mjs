@@ -14,7 +14,8 @@ const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disab
 async function check(name,fn){try{const details=await fn();report.checks.push({name,status:'PASS',details});}catch(e){report.checks.push({name,status:'FAIL',error:String(e.message).slice(0,500)});}}
 async function context(viewport,mobile=false){
  const ctx=await browser.newContext({viewport,isMobile:mobile,hasTouch:mobile,locale:'fr-CA',timezoneId:'America/Toronto',serviceWorkers:'block'});
- await ctx.routeWebSocket('**/*',ws=>{ws.onMessage(()=>{});});
+ const sockets=[];
+ await ctx.routeWebSocket('**/*',ws=>{const rec={ws,symbol:null,channel:null,closed:false};sockets.push(rec);ws.onMessage(raw=>{try{const m=JSON.parse(raw);if(m.op==='subscribe'){rec.symbol=m.args[0].symbol;rec.channel=m.args[0].ch;}}catch{}});ws.onClose(()=>{rec.closed=true;});});
  await ctx.route('**/*',async r=>{
   const u=new URL(r.request().url());
   if(u.origin===base&&cipherFiles.has(u.pathname))return r.fulfill({body:cipherFiles.get(u.pathname),contentType:'text/javascript'});
@@ -26,7 +27,7 @@ async function context(viewport,mobile=false){
   const headers={'access-control-allow-origin':'*','content-type':'application/json'};
   if(x.pathname.includes('kline')&&x.hostname==='fapi.bitunix.com'){
    const tf=x.searchParams.get('interval')||'15m',step=steps[tf]||900,end=Number(x.searchParams.get('endTime'))||Date.now(),last=Math.floor(end/1000/step)*step;
-   const data=Array.from({length:200},(_,i)=>{const t=last-(199-i)*step,v=100+Math.sin(t/step/7)*4;return {time:t*1000,open:v,high:v+2,low:v-2,close:v+.1,volume:1000};});
+   const data=Array.from({length:200},(_,i)=>{const t=last-(199-i)*step,v=(x.searchParams.get('symbol')==='ETHUSDT'?200:x.searchParams.get('symbol')==='SOLUSDT'?300:100)+Math.sin(t/step/7)*4;return {time:t*1000,open:v,high:v+2,low:v-2,close:v+.1,volume:1000};});
    return r.fulfill({status:200,headers,body:JSON.stringify({code:0,data})});
   }
   if(x.pathname.includes('tickers')||x.pathname.includes('ticker/24hr'))return r.fulfill({status:200,headers,body:JSON.stringify({data:x.hostname==='fapi.bitunix.com'?[{symbol:'BTCUSDT',lastPrice:105,open:100},{symbol:'ETHUSDT',lastPrice:103,open:100}]:x.hostname==='api.bitget.com'?[{symbol:'SOLUSDT',lastPrice:102,open:100,change24h:0.02}]:[]})});
@@ -35,13 +36,13 @@ async function context(viewport,mobile=false){
  const page=await ctx.newPage();page.on('pageerror',e=>report.pageErrors.push({mobile,message:String(e).slice(0,400),stack:String(e.stack||'').slice(0,1500)}));
  await page.goto(base+'/index.html',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>typeof cards!=='undefined'&&cards.length===4&&cards.every(c=>c.data.length>0),null,{timeout:40000});
- return {ctx,page};
+ return {ctx,page,sockets};
 }
 try{
  for(const mobile of [false,true]){
   const label=mobile?'mobile':'desktop';let c;
   try{c=await context(mobile?{width:390,height:844}:{width:1440,height:900},mobile);}catch(e){report.checks.push({name:label+' startup',status:'FAIL',error:String(e.message).slice(0,500)});continue;}
-  const {ctx,page}=c,card=page.locator('#grid .card').first();
+  const {ctx,page,sockets}=c,card=page.locator('#grid .card').first();
   await check(label+' startup / actual candle series',async()=>page.evaluate(()=>({panels:cards.length,counts:cards.map(c=>c.data.length),series:cards.map(c=>c.cs.data().length),quality:cards.map(c=>c.cjHistoryQuality?.status)})));
   for(const [layout,n] of [['two',2],['four',4],['one',1]])await check(label+' layout '+layout,async()=>{
    await page.locator('.layout button[data-l="'+layout+'"]').click();
@@ -103,6 +104,35 @@ try{
    await card.locator('.indBtn').click();await card.locator('input[data-x="cipher"]').uncheck();await card.locator('.indBtn').click();
    assert.ok(await page.evaluate(()=>!cards[0].cipherCh&&!cards[0].cjCipherRows.length));
    assert.ok(!(await card.locator('.cipherPane').isVisible()));
+  });
+  await check(label+' five indicators together / symbol navigation',async()=>{
+   await card.locator('.indBtn').click();
+   for(const k of ['vector','speed','momfusion','frank','cipher'])await card.locator('input[data-x="'+k+'"]').check();
+   await card.locator('.indBtn').click();
+   const first=await page.evaluate(async()=>{
+    const o=cards[0];o.el.querySelector('.sym').innerHTML='<option selected>ETHUSDT</option>';o.el.querySelector('.tf').value='1h';
+    const p=load(o),cleared=o.data.length===0&&o.cs.data().length===0&&o.cs.markers().length===0&&!o.cjCipherRows?.length&&(!o.momSeries||o.momSeries.data().length===0)&&(!o.frankMain||o.frankMain.data().length===0);
+    await p;return {cleared,source:o.historySource,count:o.data.length,last:o.data.at(-1)?.close};
+   });assert.ok(first.cleared&&first.source.startsWith('Bitunix')&&first.count===500&&first.last>190&&first.last<210,JSON.stringify(first));
+   await page.waitForFunction(()=>cards[0].cjCipherRows?.length>=480);
+   const back=await page.evaluate(async()=>{
+    const o=cards[0];o.el.querySelector('.sym').innerHTML='<option selected>BTCUSDT</option>';
+    const p=load(o),cleared=o.data.length===0&&o.cs.data().length===0&&o.cs.markers().length===0&&!o.cjCipherRows?.length&&o.momSeries.data().length===0&&o.frankMain.data().length===0;
+    await p;const ts=new Set(o.data.map(b=>b.time));return {cleared,count:o.data.length,last:o.data.at(-1)?.close,allFive:!!o.momCh&&!!o.frankCh&&!!o.cipherCh&&['vector','speed','momfusion','frank','cipher'].every(k=>o.el.querySelector('[data-x="'+k+'"]').checked),aligned:[o.momSeries,o.frankMain,o.cipherSeries.wt1].every(s=>s.data().every(b=>ts.has(b.time)))};
+   });assert.ok(back.cleared&&back.allFive&&back.aligned&&back.count===500&&back.last>90&&back.last<110,JSON.stringify(back));
+   return {first,back};
+  });
+  await check(label+' websocket disconnect and repeated kline after reconnect',async()=>{
+   const waitSocket=async(after=-1)=>{for(let i=0;i<100;i++){let ix=sockets.findLastIndex((s,j)=>j>after&&!s.closed&&s.symbol==='BTCUSDT'&&s.channel==='market_kline_60min');if(ix>=0)return ix;await new Promise(r=>setTimeout(r,50));}throw Error('missing subscribed websocket');};
+   const ix=await waitSocket();
+   const before=await page.evaluate(()=>{const o=cards[0];return {last:{...o.data.at(-1)},count:o.data.length,wsToken:o.wsToken};});
+   sockets[ix].ws.close({code:1000,reason:'fixture reconnect'});
+   const next=await waitSocket(ix);
+   const bar=before.last,packet=JSON.stringify({symbol:'BTCUSDT',ch:'market_kline_60min',data:[{time:bar.time*1000,o:bar.open,h:bar.high,l:bar.low,c:bar.close+.05,b:bar.volume}]});
+   sockets[next].ws.send(packet);sockets[next].ws.send(packet);
+   await page.waitForFunction(v=>Math.abs(cards[0].data.at(-1)?.close-v)<1e-8,bar.close+.05);
+   const after=await page.evaluate(()=>{const o=cards[0],times=o.data.map(b=>b.time);return {count:times.length,unique:new Set(times).size===times.length,sorted:times.every((t,i)=>i===0||t>times[i-1]),last:times.at(-1),series:o.cs.data().length};});
+   assert.ok(after.unique&&after.sorted&&after.count===before.count&&after.series===after.count&&after.last===before.last.time,JSON.stringify(after));return after;
   });
   await check(label+' fullscreen toggle',async()=>{
    await card.locator('.fs').click();assert.ok(await card.evaluate(e=>e.classList.contains('fullscreen')));
