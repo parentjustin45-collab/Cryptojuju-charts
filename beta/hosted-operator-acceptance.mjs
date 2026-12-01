@@ -1,5 +1,6 @@
 // Bounded opt-in acceptance, no public audit route or persisted credential.
 import {randomBytes,createHash} from 'node:crypto';
+import {makeBitunixFetchPage} from '../backtest/bitunix-adapter.mjs';
 import {normalizeBitunixOpenEnvelope} from '../backtest/ohlc-bitunix-open-envelope.mjs';
 import {calculateCjCipherWaveTrend} from '../backtest/agents/cj-cipher-wavetrend-v1.mjs';
 const need=(x,code)=>{if(!x)throw Error(code)};
@@ -42,14 +43,24 @@ export async function hostedOperatorAcceptance({accounts,host,until,fetchImpl=fe
   const edge=await request('/api/beta/health',{headers:{'x-forwarded-proto':'http'}});
   proof.edgeRewritesForwardedProto=edge.status===200;
   const rows=new Map();let end=clock(),step=900000;
-  for(let i=0;i<3;i++){
+  // Reuse the tested official Bitunix adapter (including array/seconds support).
+  // Only authenticated gateway transport is substituted. Log shape/count, never
+  // full upstream data, credentials, or URLs.
+  const adapter=makeBitunixFetchPage({fetchImpl:async url=>{
+   const u=new URL(url);need(u.origin==='https://fapi.bitunix.com','MARKET_HTTP');
    proof.marketCalls++;
-   const r=await request(target('kline',{symbol:'BTCUSDT',interval:'15m',endTime:String(end),limit:'200',type:'LAST_PRICE'}));
-   need(r.ok,'MARKET_HTTP');const j=await r.json(),data=j.data?.list??j.data;
-   need(Array.isArray(data)&&data.length>0,'MARKET_PAYLOAD');
-   const p=data.map(b=>({time:Number(b.time??b.ts??b.t??b.openTime),open:Number(b.open??b.o),high:Number(b.high??b.h),low:Number(b.low??b.l),close:Number(b.close??b.c),volume:Number(b.baseVol??b.volume??b.v??0)}));
-   need(p.every(b=>Number.isSafeInteger(b.time)&&b.time%step===0&&[b.open,b.high,b.low,b.close,b.volume].every(Number.isFinite)),'MARKET_PAYLOAD');
-   for(const b of p)rows.set(b.time,b);end=Math.min(...p.map(b=>b.time))-1;
+   const r=await request('/api/bitunix/proxy?url='+encodeURIComponent(u.href));
+   need(r.ok,'MARKET_HTTP');
+   const j=await r.clone().json(),d=j?.data?.list??j?.data;
+   proof.lastPayload={code:typeof j.code==='number'||/^\d{1,8}$/.test(String(j.code))?String(j.code):'unknown',array:Array.isArray(d),count:Array.isArray(d)?d.length:0,firstType:Array.isArray(d)&&d.length?(Array.isArray(d[0])?'array':typeof d[0]):'empty'};
+   return r;
+  }});
+  for(let i=0;i<3;i++){
+   let p;try{p=await adapter({symbol:'BTCUSDT',interval:'15m',startTime:end-200*step,endTime:end,limit:200});}catch{throw Error('MARKET_PAYLOAD')}
+   need(p.length>0,'MARKET_PAYLOAD');
+   const bars=p.map(b=>({time:Number(b.time),open:Number(b.open),high:Number(b.high),low:Number(b.low),close:Number(b.close),volume:Number(b.volume??0)}));
+   need(bars.every(b=>Number.isSafeInteger(b.time)&&b.time%step===0&&[b.open,b.high,b.low,b.close,b.volume].every(Number.isFinite)),'MARKET_PAYLOAD');
+   for(const bar of bars)rows.set(bar.time,bar);end=Math.min(...bars.map(b=>b.time));
   }
   const sorted=[...rows.values()].sort((a,b)=>a.time-b.time),cutoff=Math.floor(clock()/step)*step,closed=sorted.filter(b=>b.time<cutoff);
   need(sorted.length>=500&&closed.length>=500,'MARKET_LENGTH');

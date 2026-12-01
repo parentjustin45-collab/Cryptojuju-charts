@@ -18,7 +18,7 @@ test('ephemeral hosted acceptance uses exact origin, bounded real-shape fixtures
   const target=new URL(u.searchParams.get('url'));if(target.searchParams.get('symbol')==='XRPUSDT')return new Response(null,{status:403});
   calls++;if(target.pathname.endsWith('/tickers'))return Response.json({data:['BTCUSDT','ETHUSDT','SOLUSDT'].map(symbol=>({symbol}))});
   const step=900000,end=Math.floor(Number(target.searchParams.get('endTime'))/step)*step;
-  return Response.json({data:Array.from({length:200},(_,i)=>{const time=end-i*step,v=100+Math.sin(time/step/7)*5;return {time,open:v,high:v+1,low:v-1,close:v,baseVol:100};})});
+  return Response.json({data:Array.from({length:200},(_,i)=>{const time=end-i*step,v=100+Math.sin(time/step/7)*5;return i%2?[time/1000,v,v+1,v-1,v,100]:{time,open:v,high:v+1,low:v-1,close:v,baseVol:100};})});
  };
  const p=await hostedOperatorAcceptance({accounts,host:'fixture-beta.onrender.com',until,clock,fetchImpl,sleep:async()=>{}});assert.equal(p.status,'PASS',JSON.stringify(p));assert.equal(p.closed,500);assert.equal(p.revoked,true);assert.equal(calls,4);assert.equal(htmlAttempts,2);assert.equal(accounts.size,0);
  assert.deepEqual(await hostedOperatorAcceptance({accounts,host:'fixture-beta.onrender.com',until:clock(),clock,fetchImpl}),{status:'INACTIVE'});
