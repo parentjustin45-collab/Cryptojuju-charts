@@ -36,7 +36,6 @@ import {runAutonomousExperiment} from './autonomous-experiment-worker.mjs';
 import {runHistoricalBackfillBatch} from './historical-backfill-worker.mjs';
 import {runEligibleMultiYearReplay} from './historical-replay-worker.mjs';
 import {runSegmentMissionTick,missionSlot} from './historical-segmented-missions.mjs';
-import {runApprovedExpansionTick} from './historical-auto-expansion.mjs';
 import {isFiveByFive} from './five-by-five.mjs';
 import {runExpansionPreflight} from './level6-expansion-plan.mjs';
 import {runExpansionBatch} from './level6-expansion-worker.mjs';
@@ -557,7 +556,7 @@ export async function main(){
       // Opt-in historical pilot; no startup execution, one idle :15 UTC slot.
       // Keep the existing busy gate and never compete with a specialist.
       if(process.env.CJ_SEGMENT_STREAM_MISSIONS_ENABLED==='1'&&missionSlot(tickStarted,r.completed.length)&&new Date().getUTCMinutes()===15){
-        try{console.log('CJ_SEGMENT_STREAM_MISSION '+JSON.stringify(await (process.env.CJ_SEGMENT_AUTO_EXPANSION_ENABLED==='1'?runApprovedExpansionTick:runSegmentMissionTick)(db,tickStarted,{completed:r.completed.length})));}
+        try{console.log('CJ_SEGMENT_STREAM_MISSION '+JSON.stringify(await (process.env.CJ_SEGMENT_AUTO_EXPANSION_ENABLED==='1'?(await import('./historical-auto-expansion.mjs')).runApprovedExpansionTick:runSegmentMissionTick)(db,tickStarted,{completed:r.completed.length})));}
         catch(e){console.error('CJ_SEGMENT_STREAM_MISSION_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'MISSION_BLOCKED'));}
       }
       // Separate source, staggered between specialist slots; one busy gate.
