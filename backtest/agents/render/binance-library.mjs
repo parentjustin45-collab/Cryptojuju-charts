@@ -140,7 +140,7 @@ export async function runBinanceBatch(db,{limit=6,elapsedBudgetMs=20000,fetchImp
    results.push({key:x.archive_key,status:'FAILED',reason});if(/CAPACITY|HTTP_429|HTTP_403|HTTP_451/.test(reason))break;
   }
  }
- const counts=(await db.query("SELECT status,count(*)::int AS archives,sum(bars)::int AS bars FROM cj_binance_um_archive_queue WHERE protocol=$1 GROUP BY status",[PROTOCOL])).rows;
+ const counts=(await db.query("SELECT status,count(*)::int AS archives,sum(bars)::int AS bars FROM cj_binance_um_archive_queue WHERE protocol=$1 GROUP BY status",[protocol])).rows;
  const verified=counts.find(x=>x.status==='VERIFIED');
  return {status:'BINANCE_BATCH_COMPLETE',verifiedBars:verified?.bars??0,verifiedArchives:verified?.archives??0,targetBars:target,targetArchives:archives,counts,results,noTrading:true};
 }
