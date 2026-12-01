@@ -144,6 +144,19 @@ export async function finishMission(db,plan,j,result){
  need(q.rowCount===1,'MISSION_LEASE_LOST');
  return {status:next,missionId:j.id,archiveId:ok?result.id:null,detailArchiveId:ok?result.detailId:null,receiptSha256:sha(report),paidCalls:0,noTrading:true,noTrainingExport:true};
 }
+// Only transition following a real no-due-work tick on the exact completed 4h
+// plan. Do not run the new plan in this same slot. Restart safely rechecks 4h.
+export async function handoffAfterFourHour(pool,plan,env,priorProof=DAILY_PROOF,longProof=FOUR_HOUR_PROOF){
+ if(plan.hash!==longProof.planSha||plan.jobs.length!==1||plan.jobs[0].timeframe!=='4h'||plan.jobs[0].id!==longProof.missionId||!env.CJ_SEGMENT_STREAM_NEXT_PLAN)return null;
+ const candidate={...env,CJ_SEGMENT_STREAM_MISSION_PLAN:env.CJ_SEGMENT_STREAM_NEXT_PLAN,CJ_SEGMENT_STREAM_MISSION_APPROVED_SHA:env.CJ_SEGMENT_STREAM_NEXT_APPROVED_SHA};
+ const next=approvedMissionPlan(candidate,priorProof,longProof);
+ need(next?.sequential===true,'MISSION_HANDOFF_SCOPE');
+ const prior=await verifyCompletedLongPilot(pool,longProof);
+ env.CJ_SEGMENT_STREAM_MISSION_PLAN=candidate.CJ_SEGMENT_STREAM_MISSION_PLAN;
+ env.CJ_SEGMENT_STREAM_MISSION_APPROVED_SHA=candidate.CJ_SEGMENT_STREAM_MISSION_APPROVED_SHA;
+ delete env.CJ_SEGMENT_STREAM_NEXT_PLAN;delete env.CJ_SEGMENT_STREAM_NEXT_APPROVED_SHA;
+ return {handoffStatus:'NEXT_SEQUENCE_ACTIVATED',nextPlanSha256:next.hash,prior,timeframes:next.jobs.map(j=>j.timeframe)};
+}
 export async function runSegmentMissionTick(pool,now,{env=process.env,completed=0,priorProof=DAILY_PROOF,longProof=FOUR_HOUR_PROOF}={}){
  const slot=missionSlot(now,completed);
  if(!slot)return {status:'MISSION_NOT_IDLE_SLOT',paidCalls:0};
@@ -169,7 +182,12 @@ export async function runSegmentMissionTick(pool,now,{env=process.env,completed=
  }else if(plan.jobs.some(j=>j.timeframe==='4h'))await verifyCompletedDailyPilot(pool,priorProof);
  await initializeMissionQueue(pool,plan);
  const job=await claimMission(pool,plan,slot,verifiedNextId);
- if(!job)return {status:'MISSION_NO_DUE_WORK',paidCalls:0};
+ if(!job){
+  let handoff=null;
+  try{handoff=await handoffAfterFourHour(pool,plan,env,priorProof,longProof);}
+  catch(e){handoff={handoffStatus:'NEXT_SEQUENCE_BLOCKED',code:/^[A-Z0-9_]+$/.test(e.message)?e.message:'MISSION_HANDOFF_FAILED'};}
+  return {status:'MISSION_NO_DUE_WORK',paidCalls:0,...handoff};
+ }
  let result;try{result=await executeMission(pool,job,env);}catch(e){result={status:/^[A-Z0-9_]+$/.test(e.message)?e.message:'MISSION_EXECUTION_BLOCKED'};}
  return finishMission(pool,plan,job,result);
 }
