@@ -14,7 +14,9 @@ server.listen(0,'127.0.0.1');await once(server,'listening');const url='http://12
 const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
 try{
  const ctx=await browser.newContext({httpCredentials:{username:'tester',password:invite.token},locale:'fr-CA',timezoneId:'America/Toronto',viewport:{width:390,height:844},isMobile:true,hasTouch:true});
- await ctx.routeWebSocket('**/*',ws=>ws.onMessage(()=>{}));const page=await ctx.newPage(),errors=[],external=[];
+ await ctx.routeWebSocket('**/*',ws=>ws.onMessage(()=>{}));
+ await ctx.route('**/api/bitunix/proxy?*',async route=>{attempts++;if(attempts===1)return route.fulfill({status:429,headers:{'retry-after':'2','content-type':'application/json'},body:'{"error":"MARKET_BUSY"}'});return route.continue();});
+ const page=await ctx.newPage(),errors=[],external=[];
  page.on('pageerror',e=>errors.push(String(e)));page.on('request',r=>{if(!r.url().startsWith(url+'/'))external.push(r.url())});
  await page.goto(url+'/',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>typeof cards!=='undefined'&&cards[0].data.length===500,null,{timeout:30000});
@@ -23,6 +25,6 @@ try{
  assert.ok(await page.locator('#grid .card').first().locator('input[data-x="watchstate"]').isDisabled());
  await page.locator('#grid .card').first().locator('.indBtn').click();await page.locator('#grid .card').first().locator('input[data-x="cipher"]').check();
  await page.waitForFunction(()=>cards[0].cjCipherRows?.length>=480,null,{timeout:15000});
- assert.deepEqual(errors,[]);assert.deepEqual(external,[]);console.log('CJ_PRIVATE_BETA_BROWSER '+JSON.stringify({status:'PASS',...state,cipher:true,upstream,externalHttp:external.length,pageErrors:errors.length}));
+ assert.equal(attempts,4);assert.equal(upstream,3);assert.deepEqual(errors,[]);assert.deepEqual(external,[]);console.log('CJ_PRIVATE_BETA_BROWSER '+JSON.stringify({status:'PASS',...state,cipher:true,upstream,attempts,externalHttp:external.length,pageErrors:errors.length}));
  await ctx.close();
 }finally{await browser.close();await new Promise(r=>server.close(r));}

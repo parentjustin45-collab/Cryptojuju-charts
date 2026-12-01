@@ -4,6 +4,7 @@ import {createBetaServer,parseAccounts,newInvite,marketTarget,renderSettings} fr
 import {once} from 'node:events';
 import {readFile} from 'node:fs/promises';
 import https from 'node:https';
+import http from 'node:http';
 const a=newInvite(),b=newInvite(),accounts=parseAccounts(JSON.stringify({alpha:a.sha256,bravo:b.sha256}));
 const auth=(id,token)=>'Basic '+Buffer.from(id+':'+token).toString('base64');
 const endpoint='https://fapi.bitunix.com/api/v1/futures/market/kline?symbol=BTCUSDT&interval=1h&endTime=1796094000000&limit=200&type=LAST_PRICE';
@@ -19,7 +20,9 @@ test('server blocks unauthenticated files and research routes, enforces HTTPS, s
   calls++;assert.equal(opts.redirect,'error');assert.equal(opts.method,'GET');assert.equal(opts.headers.authorization,undefined);assert.ok(marketTarget(url));return new Response('{"code":0,"data":[]}',{headers:{'content-type':'application/json'}});
  }});
  server.listen(0,'127.0.0.1');await once(server,'listening');const base='http://127.0.0.1:'+server.address().port;
- const get=(path,header,extra={},method='GET')=>fetch(base+path,{method,headers:{host:'fixture-beta.onrender.com','x-forwarded-proto':'https',...(header?{authorization:header}:{}),...extra},redirect:'manual'});
+ const get=(path,header,extra={},method='GET')=>new Promise((resolve,reject)=>{
+  const req=http.request(base+path,{method,headers:{host:'fixture-beta.onrender.com','x-forwarded-proto':'https',...(header?{authorization:header}:{}),...extra}},r=>{const chunks=[];r.on('data',x=>chunks.push(x));r.on('end',()=>resolve(new Response(Buffer.concat(chunks),{status:r.statusCode,headers:r.headers})));});req.on('error',reject);req.end();
+ });
  const aa=auth('alpha',a.token),bb=auth('bravo',b.token);
  try{
   assert.equal((await get('/',aa,{'x-forwarded-proto':'http'})).status,400);
