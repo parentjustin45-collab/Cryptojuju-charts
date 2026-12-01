@@ -113,6 +113,21 @@ test('isolated full pilot: real frozen plan shape, synthetic receipts and bars, 
   assert.equal(Number((await pool.query('SELECT count(*) AS n FROM cj_segmented_historical_reports')).rows[0].n),verifiedPrior.archiveRows+pages+2);
   assert.deepEqual(await verifyCompletedDailyPilot(pool,priorProof),verifiedPrior);
   console.log('CJ_LONG_MISSION_FIXTURE '+JSON.stringify({bars:lm.segments[0].bars,pages,priorArchiveRows:verifiedPrior.archiveRows,duplicate:false,receipt:done.receiptSha256}));
+  // Read the persisted long receipt and pages, without touching candles.
+  const longProof={planSha:sha(longPlan),missionId:done.missionId,receiptSha:done.receiptSha256,archiveId:longId,detailId:done.detailArchiveId};
+  const readOnly={query:async(sql,args)=>{assert.match(sql,/^SELECT/);assert.ok(!sql.includes('FROM cj_historical_candles'));return pool.query(sql,args);}};
+  const checked=await verifyCompletedLongPilot(readOnly,longProof);assert.equal(checked.status,'PRIOR_LONG_VERIFIED');assert.equal(checked.bars,5280);assert.equal(checked.pages,pages);assert.equal(checked.archiveRows,pages+2);
+  await assert.rejects(()=>verifyCompletedLongPilot(readOnly,{...longProof,receiptSha:'0'.repeat(64)}),/PRIOR_LONG_RECEIPT/);
+  await assert.rejects(()=>verifyCompletedLongPilot(readOnly,{...longProof,detailId:'0'.repeat(64)}),/PRIOR_LONG_SCOPE/);
+  // Handoff must take an idle 4h slot and leave the next plan unseeded.
+  const nextJobs=NEXT_TIMEFRAMES.map((tf,i)=>({...job,timeframe:tf,expectedArchiveId:String(i+1).repeat(64),priorReceiptSha256:longProof.receiptSha}));
+  const nextPlan=JSON.stringify({protocol:VERSION,jobs:nextJobs}),nextSha=sha(nextPlan);
+  const handEnv={...le,CJ_SEGMENT_STREAM_NEXT_PLAN:nextPlan,CJ_SEGMENT_STREAM_NEXT_APPROVED_SHA:nextSha};
+  const badEnv={...handEnv,CJ_SEGMENT_STREAM_NEXT_APPROVED_SHA:'0'.repeat(64)};
+  const blocked=await tick('22',{env:badEnv,longProof});assert.equal(blocked.handoffStatus,'NEXT_SEQUENCE_BLOCKED');assert.equal(badEnv.CJ_SEGMENT_STREAM_MISSION_PLAN,longPlan);
+  const handed=await tick('22',{env:handEnv,longProof});assert.equal(handed.status,'MISSION_NO_DUE_WORK');assert.equal(handed.handoffStatus,'NEXT_SEQUENCE_ACTIVATED');assert.equal(handed.nextPlanSha256,nextSha);assert.equal(handEnv.CJ_SEGMENT_STREAM_MISSION_PLAN,nextPlan);assert.equal(handEnv.CJ_SEGMENT_STREAM_NEXT_PLAN,undefined);
+  assert.equal(Number((await pool.query('SELECT count(*) AS n FROM cj_segment_stream_missions WHERE plan_sha=$1',[nextSha])).rows[0].n),0);
+  console.log('CJ_SEQUENCE_HANDOFF_FIXTURE '+JSON.stringify({status:handed.handoffStatus,priorBars:handed.prior.bars,next:handed.timeframes,seeded:0}));
   // Changed precision evidence must fail closed, even with same published plan.
   await pool.query("UPDATE cj_multiyear_replay_reports SET report_sha256=$1",['c'.repeat(64)]);
   await assert.rejects(()=>prepareSegmentMissionPlan(pool,{env}),/MISSION_PRECISION_SHA/);
