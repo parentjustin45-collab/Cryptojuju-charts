@@ -1,0 +1,35 @@
+name: BTC timeframe sequence
+on:
+  push:
+    branches: [dev/btc-timeframe-handoff-verified-ci]
+permissions:
+  contents: read
+jobs:
+  sequence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: cj_fixture
+          POSTGRES_PASSWORD: fixture_only
+          POSTGRES_DB: cj_fixture
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U cj_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      CJ_TEST_POSTGRES_URL: postgresql://cj_fixture:fixture_only@localhost:5432/cj_fixture
+      CJ_TEST_ISOLATED_CHECKOUT: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix backtest/agents/render --no-audit --no-fund
+      - run: node --max-old-space-size=96 --test backtest/agents/render/historical-segmented-pilot.test.mjs
+      - run: node --test backtest/agents/render/historical-segmented-missions.test.mjs
+      - run: git diff --exit-code
