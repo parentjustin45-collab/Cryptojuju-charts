@@ -182,6 +182,11 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const accounts=parseAccounts(process.env.CJ_BETA_ACCOUNTS_JSON);
   const settings=renderSettings(process.env);
   const server=await createBetaServer({accounts,edgeMode:settings.edgeMode,publicHost:settings.publicHost});
-  server.listen(settings.port,'0.0.0.0',()=>console.log('Private beta gateway ready'));
+  server.listen(settings.port,'0.0.0.0',()=>{
+   console.log('Private beta gateway ready');
+   const until=Date.parse(process.env.CJ_BETA_ACCEPTANCE_UNTIL||'');
+   if(Number.isFinite(until)&&until>Date.now()&&until-Date.now()<=600000)
+    void import('./hosted-operator-acceptance.mjs').then(m=>m.hostedOperatorAcceptance({accounts,host:settings.publicHost,until})).then(p=>console.log('CJ_BETA_OPERATOR_ACCEPTANCE '+JSON.stringify(p))).catch(()=>console.log('CJ_BETA_OPERATOR_ACCEPTANCE {"status":"FAIL","code":"STARTUP_AUDIT"}'));
+  });
  }
 }
