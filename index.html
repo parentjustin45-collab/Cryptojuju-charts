@@ -1365,7 +1365,7 @@ function cjPrepareBitunixHistoricalEnvelope(rows,tf,nowMs=Date.now()){
  const raw=normalizeHistoryBuckets(rows,tf),data=raw.map(x=>({...x}));
  const out={policy:"BITUNIX_OPEN_ENVELOPE_V1",
   raw:raw.map(x=>({...x})),data,corrected:[],issues:[],checkedClosed:0,
-  audited:["15m","1h","4h"].includes(tf)};
+  audited:["15m","30m","1h","4h","1d"].includes(tf)};
  if(!out.audited)return {...out,status:"NOT_AUDITED"};
  const step=intervalSeconds(tf),currentOpen=bucketTime(Math.floor(nowMs/1000),tf);
  for(let i=0;i<data.length;i++){
@@ -1419,6 +1419,37 @@ async function cjFetchBitunixHistoryAnchors(symbol,tf,oldestTime){
  if(!rows.some(k=>k.time===oldestTime-step))
   throw Error("Missing contiguous Bitunix historical anchor");
  return rows;
+}
+// Beta: one provenance and anchor gate for charts, scanner and outcome recovery.
+async function cjPrepareHistoryForUse(h,s,f){
+ let prep=String(h.source||"").startsWith("Bitunix")?
+ cjPrepareBitunixHistoricalEnvelope(h.rows,f):
+ {data:normalizeHistoryBuckets(h.rows,f),status:"NOT_BITUNIX",audited:false,raw:null,corrected:[],issues:[]};
+ if(prep.audited&&prep.status==="BLOCKED"&&prep.raw?.length&&
+  prep.issues.length===1&&prep.issues[0].reason==="UNVERIFIED_OPEN_ENVELOPE"&&
+  prep.issues[0].time===prep.raw[0].time){
+  // Do not reject a legitimate first bar merely because display is capped at 500.
+  const originalFirst=prep.raw[0].time;
+  const anchors=await cjFetchBitunixHistoryAnchors(s,f,originalFirst);
+  const extended=cjPrepareBitunixHistoricalEnvelope([...anchors,...h.rows],f);
+  if(extended.status!=="BLOCKED"&&extended.data.length>=prep.data.length){
+   const keep=prep.data.length,trimmed=extended.data.slice(-keep),
+    earliest=trimmed[0].time;
+   prep={...extended,data:trimmed,raw:extended.raw.slice(-keep),
+    corrected:extended.corrected.filter(x=>x.time>=earliest)};
+  }
+ }
+ return prep;
+}
+async function cjValidatedScannerHistory(h,s,f){
+ const prep=await cjPrepareHistoryForUse(h,s,f);
+ if(!prep.audited||!["CLEAN_RAW","DERIVED_WITH_RAW_PROVENANCE"].includes(prep.status))
+  throw Error("SCAN_HISTORY_NOT_VERIFIED");
+ // Scores and recorded outcomes use only closed candles from the verified series.
+ const cutoff=bucketTime(Math.floor(Date.now()/1000),f);
+ const data=prep.data.filter(b=>b.time<cutoff);
+ if(data.length<60)throw Error("SCAN_HISTORY_INSUFFICIENT");
+ return data;
 }
 function cjValidateBitunixLiveEnvelope(o,k,bt){
  const valid=[k.open,k.high,k.low,k.close,Number(k.volume??0)].every(Number.isFinite)&&
@@ -1767,8 +1798,9 @@ function scannerWhy(sig){
 
 // V1.24.0 — Scanner Signal History (local, display/diagnostic layer only).
 // First observation establishes a baseline; only later score changes become history events.
-const CJ_SIGNAL_HISTORY_KEY="cjSignalHistory124";
-const CJ_SIGNAL_SNAPSHOT_KEY="cjSignalSnapshot124";
+// Preserve legacy local observations; do not mix unverified histories with verified beta scores.
+const CJ_SIGNAL_HISTORY_KEY="cjSignalHistory126Verified";
+const CJ_SIGNAL_SNAPSHOT_KEY="cjSignalSnapshot126Verified";
 function cjReadJson(key,fallback){try{const v=JSON.parse(localStorage.getItem(key)||"null");return v??fallback}catch(_){return fallback}}
 function cjSignalHistory(){const a=cjReadJson(CJ_SIGNAL_HISTORY_KEY,[]);return Array.isArray(a)?a:[]}
 function cjSignalSnapshots(){const x=cjReadJson(CJ_SIGNAL_SNAPSHOT_KEY,{});return x&&typeof x==='object'&&!Array.isArray(x)?x:{}}
@@ -1816,7 +1848,7 @@ async function cjRecoverSignalOutcomes(tf,onProgress){
     const h=await tryHistory(symbol,tf);
     const key=symbol+'|'+tf;
     if(String(h?.source||"").startsWith("Bitunix"))historyCache.set(key,h);
-    const data=normalizeHistoryBuckets(h.rows,tf);
+    const data=await cjValidatedScannerHistory(h,symbol,tf);
     filled+=cjUpdateSignalOutcomes(symbol,tf,data);
    }catch(_){}
    done++; if(onProgress)onProgress(done,syms.length,filled);
@@ -1848,7 +1880,7 @@ function cjHistoryClassHtml(x){const c=cjHistoryClassification(x);return `<span 
 function cjOutcomeHtml(x){const o=x?.outcomes||{},parts=CJ_SIGNAL_HORIZONS.map(n=>{const r=o[String(n)];if(!r||!Number.isFinite(r.directionalPct))return `${n}c <span class="pending">…</span>`;const cls=r.directionalPct>0?'good':r.directionalPct<0?'bad':'';return `${n}c <span class="${cls}">${r.directionalPct>0?'+':''}${r.directionalPct.toFixed(2)}%</span>`});return `<span class="histOutcome"><b>@ ${Number.isFinite(x.entryPrice)?fmt(x.entryPrice):'—'}</b> • ${parts.join(' · ')}</span>`}
 function cjHistoryFor(tf){return cjSignalHistory().filter(x=>!tf||x.tf===tf)}
 function initScanner(o){
- const d=o.el.querySelector('.scanDrawer'),btn=o.el.querySelector('.scanBtn'),q=o.el.querySelector('.scanSearch'),sort=o.el.querySelector('.scanSort'),modeBtn=o.el.querySelector('.scanMode'),historyBtn=o.el.querySelector('.scanHistory'),meta=o.el.querySelector('.scanMeta'),list=o.el.querySelector('.scanList');let desc=true,rows=[],mode='24h',signalRows=[],scanToken=0;
+ const d=o.el.querySelector('.scanDrawer'),btn=o.el.querySelector('.scanBtn'),q=o.el.querySelector('.scanSearch'),sort=o.el.querySelector('.scanSort'),modeBtn=o.el.querySelector('.scanMode'),historyBtn=o.el.querySelector('.scanHistory'),meta=o.el.querySelector('.scanMeta'),list=o.el.querySelector('.scanList');let desc=true,rows=[],mode='24h',signalRows=[],scanToken=0,scanTf=null,scanExcluded=0;
  const desktop=()=>window.matchMedia('(min-width:901px)').matches;
  function choose(s){const sel=o.el.querySelector('.sym');sel.innerHTML=`<option selected>${s}</option>`;o.el.querySelector('.curSym').textContent=s;if(!desktop())d.classList.remove('open');load(o)}
  function paint(){
@@ -1858,8 +1890,8 @@ function initScanner(o){
    meta.textContent=`${a.length} changement(s) • ${Object.keys(frames).find(k=>frames[k]===o.interval)||o.interval} • historique local • max 500`;
    list.innerHTML=a.map(x=>`<button class="scanRow signal" data-s="${x.symbol}"><span><span class="scanSym">${x.symbol.replace(/USDT$/,'')}</span><br><span class="histTime">${new Date(x.at).toLocaleString('fr-CA',{hour12:false})}</span><br>${cjHistoryClassHtml(x)}</span><span class="histMove ${x.side.toLowerCase().replace('neutre','neutral')}">${x.from>0?'+':''}${x.from} → ${x.to>0?'+':''}${x.to}<br><span class="scanDelta">Δ ${x.delta>0?'+':''}${x.delta}</span></span><span class="scanSig ${x.side.toLowerCase().replace('neutre','neutral')}">${x.side}<br><span class="scanExplain">V ${x.explain?.vector>0?'+':''}${x.explain?.vector??0} · M ${x.explain?.momentum>0?'+':''}${x.explain?.momentum??0} · Z ${x.explain?.zscore>0?'+':''}${x.explain?.zscore??0} · E ${x.explain?.ema21>0?'+':''}${x.explain?.ema21??0}</span>${cjOutcomeHtml(x)}</span></button>`).join('')||'<div class="watchEmpty">Aucun changement enregistré sur ce timeframe.<br>Un premier scan crée la référence; les changements suivants apparaîtront ici.</div>';
   }else if(mode==='signal'){
-   let a=signalRows.filter(x=>!term||x.symbol.toLowerCase().includes(term)).sort((a,b)=>desc?b.score-a.score:a.score-b.score);
-   meta.textContent=`${a.length} analysé(s) • ${Object.keys(frames).find(k=>frames[k]===o.interval)||o.interval} • Vector + Momentum + Z-Score + EMA21`;
+   let a=(scanTf===o.interval?signalRows:[]).filter(x=>!term||x.symbol.toLowerCase().includes(term)).sort((a,b)=>desc?b.score-a.score:a.score-b.score);
+   meta.textContent=`${a.length} analysé(s) • ${Object.keys(frames).find(k=>frames[k]===o.interval)||o.interval} • Bitunix • bougies fermées • ${scanExcluded} exclu(s) • Vector + Momentum + Z-Score + EMA21`;
    list.innerHTML=a.map(x=>`<button class="scanRow signal" data-s="${x.symbol}"><span><span class="scanSym">${x.symbol.replace(/USDT$/,'')}</span><br><span class="scanScore">24h ${x.pct>0?'+':''}${x.pct.toFixed(2)}%</span></span><span class="scanPrice">${fmt(x.last)}</span><span class="scanSig ${x.side.toLowerCase().replace('neutre','neutral')}">${x.side} ${x.score>0?'+':''}${x.score}<br><span class="scanDelta ${x.delta===0?'flat':((x.side==='LONG'&&x.delta>0)?'confirmLong':(x.side==='SHORT'&&x.delta<0)?'confirmShort':'weaken')}">${'Δ '+(x.delta>0?'+':'')+x.delta}</span><span class="scanExplain">${x.explain?`V ${x.explain.vector>0?'+':''}${x.explain.vector} · M ${x.explain.momentum>0?'+':''}${x.explain.momentum} · Z ${x.explain.zscore>0?'+':''}${x.explain.zscore} · E ${x.explain.ema21>0?'+':''}${x.explain.ema21}`:''}</span><span class="scanWhy ${x.side.toLowerCase().replace('neutre','neutral')}">${x.explain?scannerWhy(x):''}</span></span></button>`).join('')||'<div class="watchEmpty">Aucun signal analysé</div>';
   }else{
    let a=rows.filter(x=>!term||x.symbol.toLowerCase().includes(term)).sort((a,b)=>desc?b.pct-a.pct:a.pct-b.pct);meta.textContent=`${a.length} token(s) • variation 24 h réelle • ${desc?'gagnants → pertes':'pertes → gagnants'}`;list.innerHTML=a.map(x=>`<button class="scanRow" data-s="${x.symbol}"><span class="scanSym">${x.symbol.replace(/USDT$/,'')}</span><span class="scanPrice">${fmt(x.last)}</span><span class="scanPct ${x.pct>0?'up':x.pct<0?'down':'flat'}">${x.pct>0?'+':''}${x.pct.toFixed(2)}%</span></button>`).join('')||'<div class="watchEmpty">Aucune donnée 24 h disponible</div>';
@@ -1868,12 +1900,31 @@ function initScanner(o){
  }
  async function refresh(){meta.textContent='Chargement du marché 24 h…';rows=await fetchMarket24();if(mode==='signal')await refreshSignals();else paint()}
  async function refreshSignals(){
-  const token=++scanToken;signalRows=[];const candidates=[...rows].sort((a,b)=>Math.abs(b.pct)-Math.abs(a.pct)).slice(0,40);meta.textContent=`Analyse CryptoJuju 0/${candidates.length} • ${Object.keys(frames).find(k=>frames[k]===o.interval)||o.interval}`;paint();
-  let done=0,idx=0;async function worker(){while(idx<candidates.length&&token===scanToken){const x=candidates[idx++];try{const key=x.symbol+'|'+o.interval;let h=await tryHistory(x.symbol,o.interval);if(String(h?.source||"").startsWith("Bitunix"))historyCache.set(key,h);const data=normalizeHistoryBuckets(h.rows,o.interval),sig=scannerSignal(data,o.interval);cjRecordSignalObservation(x.symbol,o.interval,sig,data);signalRows.push({...x,...sig})}catch(_){}done++;if(token===scanToken){meta.textContent=`Analyse CryptoJuju ${done}/${candidates.length} • ${Object.keys(frames).find(k=>frames[k]===o.interval)||o.interval}`;paint()}}}await Promise.all([worker(),worker(),worker(),worker()]);if(token===scanToken)paint();
+  const token=++scanToken,tf=o.interval;scanTf=tf;signalRows=[];scanExcluded=0;
+  const active=()=>token===scanToken&&mode==='signal'&&o.interval===tf;
+  if(!["15m","30m","1h","4h","1d"].includes(tf)){paint();meta.textContent="Signaux indisponibles : timeframe non validé";return;}
+  // Do not attach Bitunix signals to another exchange's ticker price.
+  const candidates=rows.filter(x=>x.source==="Bitunix").sort((a,b)=>Math.abs(b.pct)-Math.abs(a.pct)).slice(0,40);
+  scanExcluded=rows.length-candidates.length;
+  let idx=0;
+  async function worker(){while(idx<candidates.length&&active()){
+   const x=candidates[idx++];try{
+    const h=await tryHistory(x.symbol,tf);
+    if(!active())return;
+    const data=await cjValidatedScannerHistory(h,x.symbol,tf);
+    if(!active())return;
+    historyCache.set(x.symbol+'|'+tf,h);
+    const sig=scannerSignal(data,tf);
+    cjRecordSignalObservation(x.symbol,tf,sig,data);signalRows.push({...x,...sig});
+   }catch(_){if(active())scanExcluded++;}
+   if(active())paint();
+  }}
+  paint();await Promise.all([worker(),worker(),worker(),worker()]);if(active())paint();
  }
  function setOpen(on){if(desktop()){o.el.classList.toggle('scan-side-open',on);d.classList.remove('open')}else{o.el.classList.remove('scan-side-open');d.classList.toggle('open',on)}requestAnimationFrame(()=>{try{const ce=o.el.querySelector('.chart');o.ch.applyOptions({width:ce.clientWidth,height:ce.clientHeight});if(o.momCh){const me=o.el.querySelector('.momChart');o.momCh.applyOptions({width:me.clientWidth,height:me.clientHeight})}if(o.frankCh){const fe=o.el.querySelector('.frankChart');o.frankCh.applyOptions({width:fe.clientWidth,height:fe.clientHeight})}if(o.zCh){const ze=o.el.querySelector('.zChart');o.zCh.applyOptions({width:ze.clientWidth,height:ze.clientHeight})}syncAxisGeometry(o);const r=o.ch.timeScale().getVisibleLogicalRange();if(r){if(o.momCh)o.momCh.timeScale().setVisibleLogicalRange(r);if(o.frankCh)o.frankCh.timeScale().setVisibleLogicalRange(r);if(o.zCh)o.zCh.timeScale().setVisibleLogicalRange(r)}}catch(_){}});if(on)refresh()}
  btn.onclick=()=>setOpen(desktop()?!o.el.classList.contains('scan-side-open'):!d.classList.contains('open'));
  window.addEventListener('resize',()=>{if(!desktop()&&o.el.classList.contains('scan-side-open')){o.el.classList.remove('scan-side-open');d.classList.remove('open')}});
+ o.cjScannerTimeframeChanged=()=>{scanToken++;signalRows=[];scanTf=null;scanExcluded=0;if(mode==='signal')refreshSignals();else paint()};
  q.oninput=paint;sort.onclick=()=>{desc=!desc;sort.textContent=mode==='signal'?(desc?'Score ↓':'Score ↑'):(desc?'% ↓':'% ↑');paint()};
  modeBtn.onclick=async()=>{mode=mode==='signal'?'24h':'signal';historyBtn?.classList.remove('active');modeBtn.textContent=mode==='24h'?'24H':'⚡ SIG';sort.textContent=mode==='24h'?(desc?'% ↓':'% ↑'):(desc?'Score ↓':'Score ↑');if(mode==='signal'){if(!rows.length)rows=await fetchMarket24();await refreshSignals()}else{scanToken++;paint()}};
  historyBtn.onclick=async()=>{scanToken++;mode=mode==='history'?'24h':'history';historyBtn.classList.toggle('active',mode==='history');modeBtn.textContent=mode==='24h'?'24H':'⚡ SIG';sort.textContent=mode==='history'?(desc?'Récent ↓':'Récent ↑'):(desc?'% ↓':'% ↑');paint();if(mode==='history'){const tf=o.interval;await cjRecoverSignalOutcomes(tf,(done,total,filled)=>{if(mode==='history'&&o.interval===tf)meta.textContent=`Rattrapage historique ${done}/${total} • ${filled} horizon(s) complété(s)`});if(mode==='history'&&o.interval===tf)paint()}};
@@ -1973,7 +2024,7 @@ pg.addEventListener("pointermove",e=>{
 function endPG(e){sy=null;sm=null;try{pg.releasePointerCapture(e.pointerId)}catch(_){}}
 pg.addEventListener("pointerup",endPG,{passive:false});
 pg.addEventListener("pointercancel",endPG,{passive:false});
-new ResizeObserver(()=>{ch.applyOptions({width:ce.clientWidth,height:ce.clientHeight});requestAnimationFrame(()=>drawSR(o));if(o.momCh){let me=o.el.querySelector(".momChart");o.momCh.applyOptions({width:me.clientWidth,height:me.clientHeight})}if(o.frankCh){let fe=o.el.querySelector(".frankChart");o.frankCh.applyOptions({width:fe.clientWidth,height:fe.clientHeight})}requestAnimationFrame(()=>{syncAxisGeometry(o);if(o.frankCh)syncLogicalRange(o.ch,o.frankCh,o);if(o.momCh)syncLogicalRange(o.ch,o.momCh,o)})}).observe(el);try{ch.timeScale().subscribeVisibleLogicalRangeChange(()=>requestAnimationFrame(()=>drawSR(o)))}catch(_){};el.querySelector(".indBtn").onclick=()=>el.querySelector(".drawer").classList.toggle("open");el.querySelector(".fs").onclick=()=>{el.classList.toggle("fullscreen");setTimeout(()=>ch.applyOptions({width:ce.clientWidth,height:ce.clientHeight}),40)};el.querySelectorAll("input[data-x]").forEach(x=>x.onchange=()=>{saveIndicatorState(o);renderIndicators(o)});restoreIndicatorState(o);el.querySelector(".sym").onchange=()=>load(o);el.querySelector(".tf").onchange=()=>load(o);load(o);return o}
+new ResizeObserver(()=>{ch.applyOptions({width:ce.clientWidth,height:ce.clientHeight});requestAnimationFrame(()=>drawSR(o));if(o.momCh){let me=o.el.querySelector(".momChart");o.momCh.applyOptions({width:me.clientWidth,height:me.clientHeight})}if(o.frankCh){let fe=o.el.querySelector(".frankChart");o.frankCh.applyOptions({width:fe.clientWidth,height:fe.clientHeight})}requestAnimationFrame(()=>{syncAxisGeometry(o);if(o.frankCh)syncLogicalRange(o.ch,o.frankCh,o);if(o.momCh)syncLogicalRange(o.ch,o.momCh,o)})}).observe(el);try{ch.timeScale().subscribeVisibleLogicalRangeChange(()=>requestAnimationFrame(()=>drawSR(o)))}catch(_){};el.querySelector(".indBtn").onclick=()=>el.querySelector(".drawer").classList.toggle("open");el.querySelector(".fs").onclick=()=>{el.classList.toggle("fullscreen");setTimeout(()=>ch.applyOptions({width:ce.clientWidth,height:ce.clientHeight}),40)};el.querySelectorAll("input[data-x]").forEach(x=>x.onchange=()=>{saveIndicatorState(o);renderIndicators(o)});restoreIndicatorState(o);el.querySelector(".sym").onchange=()=>load(o);el.querySelector(".tf").onchange=()=>{load(o);o.cjScannerTimeframeChanged?.()};load(o);return o}
 /* V1.22.5 P3 — persistence + chart factory boundaries.
    Registered after declarations to prevent early-reference runtime failures. */
 cjModule("persistence",{
@@ -1984,24 +2035,8 @@ cjModule("chartFactory",{
 });
 
 const historyCache=new Map();
-async function load(o){stopLive(o);o.cjHistoryRaw=null;o.cjHistoryQuality=null;o.cjWatchSerial=(o.cjWatchSerial||0)+1;o.cjWatchKey=null;o.cjWatchValue=null;const oldWatchBadge=o.el.querySelector(".cjWatchBadge");if(oldWatchBadge&&!oldWatchBadge.hidden){oldWatchBadge.dataset.status="insufficient";oldWatchBadge.textContent="WATCH · changement de graphique…"}const loadToken=(o.loadToken||0)+1;o.loadToken=loadToken;let s=o.el.querySelector(".sym").value,f=o.el.querySelector(".tf").value,key=s+"|"+f;o.interval=f;o.ch.applyOptions({timeScale:{tickMarkFormatter:t=>dateLabel(t,f)}});o.el.querySelector(".wmSymbol").textContent=s.replace("USDT"," / USDT");o.el.querySelector(".wmTf").textContent=Object.keys(frames).find(k=>frames[k]===f)||f;o.el.querySelector(".tick").textContent="Aucun tick LIVE reçu";localStorage.setItem("cj16_"+o.i,JSON.stringify({s,f}));try{let h=historyCache.get(key);if(h && !String(h.source||"").startsWith("Bitunix")){historyCache.delete(key);h=null}if(h){o.el.querySelector(".feed").textContent="Cache Bitunix instantané…"}else{o.el.querySelector(".feed").textContent="Chargement historique Bitunix…";h=await tryHistory(s,f);if(loadToken!==o.loadToken)return;if(String(h.source||"").startsWith("Bitunix"))historyCache.set(key,h)}if(loadToken!==o.loadToken)return;let prep=String(h.source||"").startsWith("Bitunix")?
- cjPrepareBitunixHistoricalEnvelope(h.rows,f):
- {data:normalizeHistoryBuckets(h.rows,f),status:"NOT_BITUNIX",audited:false,raw:null,corrected:[],issues:[]};
- if(prep.audited&&prep.status==="BLOCKED"&&prep.raw?.length&&
-  prep.issues.length===1&&prep.issues[0].reason==="UNVERIFIED_OPEN_ENVELOPE"&&
-  prep.issues[0].time===prep.raw[0].time){
-  // Do not reject a legitimate first bar merely because display is capped at 500.
-  const originalFirst=prep.raw[0].time;
-  const anchors=await cjFetchBitunixHistoryAnchors(s,f,originalFirst);
-  if(loadToken!==o.loadToken)return;
-  const extended=cjPrepareBitunixHistoricalEnvelope([...anchors,...h.rows],f);
-  if(extended.status!=="BLOCKED"&&extended.data.length>=prep.data.length){
-   const keep=prep.data.length,trimmed=extended.data.slice(-keep),
-    earliest=trimmed[0].time;
-   prep={...extended,data:trimmed,raw:extended.raw.slice(-keep),
-    corrected:extended.corrected.filter(x=>x.time>=earliest)};
-  }
- }
+async function load(o){stopLive(o);o.cjHistoryRaw=null;o.cjHistoryQuality=null;o.cjWatchSerial=(o.cjWatchSerial||0)+1;o.cjWatchKey=null;o.cjWatchValue=null;const oldWatchBadge=o.el.querySelector(".cjWatchBadge");if(oldWatchBadge&&!oldWatchBadge.hidden){oldWatchBadge.dataset.status="insufficient";oldWatchBadge.textContent="WATCH · changement de graphique…"}const loadToken=(o.loadToken||0)+1;o.loadToken=loadToken;let s=o.el.querySelector(".sym").value,f=o.el.querySelector(".tf").value,key=s+"|"+f;o.interval=f;o.ch.applyOptions({timeScale:{tickMarkFormatter:t=>dateLabel(t,f)}});o.el.querySelector(".wmSymbol").textContent=s.replace("USDT"," / USDT");o.el.querySelector(".wmTf").textContent=Object.keys(frames).find(k=>frames[k]===f)||f;o.el.querySelector(".tick").textContent="Aucun tick LIVE reçu";localStorage.setItem("cj16_"+o.i,JSON.stringify({s,f}));try{let h=historyCache.get(key);if(h && !String(h.source||"").startsWith("Bitunix")){historyCache.delete(key);h=null}if(h){o.el.querySelector(".feed").textContent="Cache Bitunix instantané…"}else{o.el.querySelector(".feed").textContent="Chargement historique Bitunix…";h=await tryHistory(s,f);if(loadToken!==o.loadToken)return;if(String(h.source||"").startsWith("Bitunix"))historyCache.set(key,h)}if(loadToken!==o.loadToken)return;let prep=await cjPrepareHistoryForUse(h,s,f);
+ if(loadToken!==o.loadToken)return;
  o.cjHistoryRaw=prep.raw;o.cjHistoryQuality=prep;
  if(prep.status==="BLOCKED")throw Error("OHLC BITUNIX BLOQUÉ : "+prep.issues.length+
   " anomalie(s) non vérifiée(s) dans les chandelles historiques");
