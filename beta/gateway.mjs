@@ -65,6 +65,9 @@ export function prepareBetaHtml(original){
  if(a<0||b<0)throw Error('BETA_WATCHLIST_CONTRACT');
  s=s.slice(0,a)+'const WATCHLIST='+JSON.stringify(SYMBOLS.map(symbol=>({tv:symbol,symbol,label:symbol})))+';'+s.slice(b+2);
  rep('const frames={"1m":"1m","5m":"5m","15m":"15m","30m":"30m","1H":"1h","2H":"2h","4H":"4h","6H":"6h","12H":"12h","1D":"1d","1W":"1w"};','const frames={"15m":"15m","30m":"30m","1H":"1h","4H":"4h","1D":"1d"};');
+ // Adapt the built-in diagnostic, not the market scope or calculation engines.
+ rep("t(\"Watchlist\",Array.isArray(WATCHLIST)&&WATCHLIST.length===667,`count=${WATCHLIST.length}`);","t(\"Watchlist\",Array.isArray(WATCHLIST)&&WATCHLIST.length===3&&new Set(WATCHLIST.map(x=>x.symbol)).size===3&&[\"BTCUSDT\",\"ETHUSDT\",\"SOLUSDT\"].every(s=>WATCHLIST.some(x=>x.symbol===s)),`count=${WATCHLIST.length}/3 • ${WATCHLIST.map(x=>x.symbol).join(\" • \")}`);");
+ rep("t(\"Frames\",frames[\"15m\"]===\"15m\"&&frames[\"1H\"]===\"1h\"&&frames[\"4H\"]===\"4h\"&&frames[\"1D\"]===\"1d\"&&frames[\"1W\"]===\"1w\",`15m=${frames[\"15m\"]} • 1H=${frames[\"1H\"]} • 4H=${frames[\"4H\"]} • 1D=${frames[\"1D\"]} • 1W=${frames[\"1W\"]}`);","t(\"Frames\",Object.keys(frames).length===5&&frames[\"15m\"]===\"15m\"&&frames[\"30m\"]===\"30m\"&&frames[\"1H\"]===\"1h\"&&frames[\"4H\"]===\"4h\"&&frames[\"1D\"]===\"1d\",Object.entries(frames).map(([k,v])=>`${k}=${v}`).join(\" • \"));");
  rep('{s:"XRPUSDT",f:"4h"}','{s:"BTCUSDT",f:"4h"}');
  rep('let sv=JSON.parse(localStorage.getItem("cj16_"+i)||"null")||def[i],el=','let sv;try{sv=JSON.parse(localStorage.getItem("cj16_"+i)||"null")}catch{}if(!sv||!WATCHLIST.some(x=>x.symbol===sv.s)||!Object.values(frames).includes(sv.f))sv=def[i];let el=');
  s=s.replaceAll('667 symboles','3 marchés bêta');

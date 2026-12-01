@@ -25,6 +25,20 @@ try{
  assert.ok(await page.locator('#grid .card').first().locator('input[data-x="watchstate"]').isDisabled());
  await page.locator('#grid .card').first().locator('.indBtn').click();await page.locator('#grid .card').first().locator('input[data-x="cipher"]').check();
  await page.waitForFunction(()=>cards[0].cjCipherRows?.length>=480,null,{timeout:15000});
+ const diagnostics=await page.evaluate(()=>{
+  const result=runDeterministicRegression();
+  const watch=WATCHLIST.pop();
+  const before30=frames["30m"];frames["30m"]="15m";
+  let negative;
+  try{const bad=runDeterministicRegression();negative=bad.tests.filter(x=>!x.ok).map(x=>x.name);}
+  finally{WATCHLIST.push(watch);frames["30m"]=before30;}
+  const restored=runDeterministicRegression();
+  return {total:result.tests.length,failed:result.tests.filter(x=>!x.ok).map(x=>x.name),negative,restoredFail:restored.fail,green:document.querySelector("#regHealth").classList.contains("ok")};
+ });
+ assert.deepEqual(diagnostics.failed,[],JSON.stringify(diagnostics));
+ assert.deepEqual(diagnostics.negative.sort(),["Frames","Watchlist"]);
+ assert.equal(diagnostics.restoredFail,0);assert.ok(diagnostics.green);
+ console.log("CJ_BETA_AUTOTEST_SCOPE "+JSON.stringify(diagnostics));
  assert.equal(attempts,4);assert.equal(upstream,3);assert.deepEqual(errors,[]);assert.deepEqual(external,[]);console.log('CJ_PRIVATE_BETA_BROWSER '+JSON.stringify({status:'PASS',...state,cipher:true,upstream,attempts,externalHttp:external.length,pageErrors:errors.length}));
  await ctx.close();
 }finally{await browser.close();await new Promise(r=>server.close(r));}
