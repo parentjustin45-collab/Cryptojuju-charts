@@ -43,6 +43,18 @@ try{
  await page.getByRole('button',{name:'Choisir original'}).click();
  const picker=page.getByLabel('Heure de la chandelle fermée');
  const options=await picker.locator('option').count();assert.ok(options>=480);
+ const pickerGeometry=()=>page.evaluate(()=>{
+  const r=document.querySelector('.cjReviewPick').getBoundingClientRect(),chart=cards[0].el.querySelector('.chart').getBoundingClientRect();
+  return {top:r.top,bottom:r.bottom,axisTop:chart.bottom-30,width:r.width,viewportWidth:innerWidth};
+ });
+ const top=await pickerGeometry();assert.ok(top.top>=0&&top.top<20&&top.bottom<top.axisTop&&top.width<=top.viewportWidth,JSON.stringify(top));
+ const originalOptions=await picker.locator('option').count();
+ await page.getByRole('button',{name:'Déplacer le sélecteur'}).click();
+ const lower=await pickerGeometry();assert.ok(lower.top>top.top&&lower.bottom<lower.axisTop,JSON.stringify(lower));assert.equal(await picker.locator('option').count(),originalOptions);
+ await page.getByRole('button',{name:'Déplacer le sélecteur'}).click();
+ assert.ok((await pickerGeometry()).top<20);
+ console.log('CJ_CALL_REVIEW_PICKER_GEOMETRY '+JSON.stringify({top,lower,axisUncovered:true}));
+
  await picker.selectOption({index:3});
  await page.getByRole('button',{name:'Enregistrer brouillon'}).click();
  const draft=await page.evaluate(()=>JSON.parse(localStorage.getItem('cryptojuju.beta.call-review.drafts.v1')||'[]'));
@@ -50,6 +62,20 @@ try{
  await page.getByRole('button',{name:'Afficher export JSON'}).click();
  assert.match(await page.getByLabel('Export JSON des brouillons').inputValue(),/HUMAN_REPORTED/);
  await page.getByRole('button',{name:'Fermer',exact:true}).click();
+ // Second review: both timestamps survive moving the selector, with actual time order.
+ await page.locator('#grid .card').first().locator('.cjReviewButton').click();
+ await page.getByLabel('Évaluation',{exact:true}).selectOption('late');
+ await page.getByRole('button',{name:'Choisir original'}).click();
+ await picker.selectOption({index:3});
+ await page.getByRole('button',{name:'Choisir souhaité'}).click();
+ await page.getByRole('button',{name:'Déplacer le sélecteur'}).click();
+ await picker.selectOption({index:5});
+ await page.getByRole('button',{name:'Enregistrer brouillon'}).click();
+ const moved=await page.evaluate(()=>JSON.parse(localStorage.getItem('cryptojuju.beta.call-review.drafts.v1')));
+ assert.equal(moved.length,2);assert.equal(moved[1].rating,'late');assert.equal(moved[1].original.time-moved[1].desired.time,1800);
+ await page.getByRole('button',{name:'Fermer',exact:true}).click();
+ console.log('CJ_CALL_REVIEW_TWO_CANDLES '+JSON.stringify({count:moved.length,delta:1800,localOnly:true}));
+
  console.log('CJ_CALL_REVIEW_DRAFT_FIXTURE '+JSON.stringify({count:draft.length,status:draft[0].status,localOnly:true}));
  assert.equal(attempts,4);assert.equal(upstream,3);assert.deepEqual(errors,[]);assert.deepEqual(external,[]);console.log('CJ_PRIVATE_BETA_BROWSER '+JSON.stringify({status:'PASS',...state,cipher:true,upstream,attempts,externalHttp:external.length,pageErrors:errors.length}));
  await ctx.close();
