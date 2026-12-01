@@ -18,6 +18,33 @@ export function initCallReview(cards,buildSha256){
  }
  window.addEventListener('resize',positionPicker);window.visualViewport?.addEventListener('resize',positionPicker);
  const title=make('h3','🎯 Évaluation des calls'),scopeText=make('p'),note=make('p','Chaque correction est sauvegardée localement avant envoi. Les reçus PostgreSQL confirment la réception, pas la validation par un agent. Évite les informations personnelles.');d.append(title,scopeText,note);
+ // Only the review window moves: candle picker and review payload are unchanged.
+ const desktop=window.matchMedia('(min-width: 760px)');
+ let placement='right',freePosition=null,drag=null;
+ const header=make('div');header.className='cjReviewHeader';header.append(title);
+ const positions=make('div');positions.className='cjReviewPositions';positions.setAttribute('aria-label','Position de la fenêtre');
+ const positionButton=(label,mode)=>{const b=make('button',label);b.type='button';b.setAttribute('aria-label','Fenêtre '+label.toLowerCase());b.addEventListener('click',()=>{placement=mode;freePosition=null;placeDialog()});return b;};
+ positions.append(positionButton('Gauche','left'),positionButton('Centre','center'),positionButton('Droite','right'));header.append(positions);d.prepend(header);
+ style.textContent+='.cjReviewHeader h3{margin:0 0 6px}.cjReviewPositions{display:none}@media(min-width:760px){.cjReviewHeader h3{cursor:grab;touch-action:none;user-select:none}.cjReviewHeader h3:active{cursor:grabbing}.cjReviewPositions{display:flex;gap:5px;flex-wrap:wrap}.cjReviewPositions button{font-size:12px;min-height:30px}}';
+ function placeDialog(){
+  if(d.hidden)return;
+  if(!desktop.matches){d.style.left='';d.style.top='';d.style.transform='';return;}
+  const maxX=Math.max(10,innerWidth-d.offsetWidth-10),maxY=Math.max(10,innerHeight-d.offsetHeight-10);
+  let x=placement==='left'?10:placement==='center'?(innerWidth-d.offsetWidth)/2:maxX;
+  let y=placement==='center'?(innerHeight-d.offsetHeight)/2:64;
+  if(placement==='free'&&freePosition){x=freePosition.x;y=freePosition.y;}
+  d.style.transform='none';d.style.left=Math.max(10,Math.min(maxX,x))+'px';d.style.top=Math.max(10,Math.min(maxY,y))+'px';
+ }
+ title.addEventListener('pointerdown',e=>{
+  if(!desktop.matches||e.button!==0||!e.isPrimary)return;
+  const r=d.getBoundingClientRect();drag={id:e.pointerId,dx:e.clientX-r.left,dy:e.clientY-r.top};title.setPointerCapture(e.pointerId);e.preventDefault();
+ });
+ title.addEventListener('pointermove',e=>{if(drag?.id!==e.pointerId)return;placement='free';freePosition={x:e.clientX-drag.dx,y:e.clientY-drag.dy};placeDialog();});
+ const endDrag=e=>{if(drag?.id===e.pointerId)drag=null;};
+ for(const event of ['pointerup','pointercancel','lostpointercapture'])title.addEventListener(event,endDrag);
+ window.addEventListener('resize',placeDialog);desktop.addEventListener('change',placeDialog);
+ if(typeof ResizeObserver==='function')new ResizeObserver(placeDialog).observe(d);
+
  function select(label,values){const l=make('label',label),s=make('select');s.setAttribute('aria-label',label);for(const [v,n] of values){const op=make('option',n);op.value=v;s.append(op)}l.append(s);d.append(l);return s;}
  const indicator=select('Indicateur',Object.entries(INDICATORS)),direction=select('Direction',[['LONG','LONG / haussier'],['SHORT','SHORT / baissier']]),rating=select('Évaluation',[['excellent','Excellent'],['early','Trop tôt'],['late','Trop tard'],['wrong','Mauvais call'],['move','Déplacer le call'],['missing','Call manquant']]);
  const times=make('p'),msg=make('p');msg.setAttribute('role','status');
@@ -27,7 +54,7 @@ export function initCallReview(cards,buildSha256){
  function update(){times.textContent='Original : '+timeLabel(original)+' | Souhaité : '+timeLabel(desired);originalButton.disabled=rating.value==='missing';desiredButton.disabled=!['early','late','move','missing'].includes(rating.value);}
  function acceptTime(time){
   try{if(!current())throw Error('Marché changé');const b=selectedCandle(panel,time);if(picking==='original')original=b;else desired=b;msg.textContent='Chandelle sélectionnée.';}catch(e){msg.textContent='Sélection refusée : '+e.message;}
-  picking=null;pick.hidden=true;d.hidden=false;update();
+  picking=null;pick.hidden=true;d.hidden=false;update();placeDialog();
  }
  function choose(kind){if(!current()){msg.textContent='Marché changé. Ouvre une nouvelle évaluation.';return;}picking=kind;panel.el.querySelector('.drawer')?.classList.remove('open');d.hidden=true;pick.hidden=false;pick.firstChild.textContent=kind==='original'?'Call original : touche la bougie ou choisis son heure.':'Call souhaité : touche la bougie ou choisis son heure.';
   pickSelect.replaceChildren();const prompt=make('option','Choisir une heure');prompt.value='';pickSelect.append(prompt);
@@ -73,9 +100,9 @@ export function initCallReview(cards,buildSha256){
  rating.onchange=()=>{if(rating.value==='missing')original=null;if(!['early','late','move','missing'].includes(rating.value))desired=null;update()};
  const pickSelect=make('select');pickSelect.setAttribute('aria-label','Heure de la chandelle fermée');pickSelect.style.maxWidth='100%';pickSelect.addEventListener('change',()=>{if(pickSelect.value&&picking)acceptTime(Number(pickSelect.value))});
  const dockButton=button('↓ Déplacer',()=>{dock=dock==='top'?'bottom':'top';positionPicker()});dockButton.setAttribute('aria-label','Déplacer le sélecteur');
- const pickControls=make('div');pickControls.className='cjReviewPickControls';pickControls.append(pickSelect,dockButton,button('Annuler',()=>{picking=null;pick.hidden=true;d.hidden=false}));pick.append(make('span'),pickControls);
+ const pickControls=make('div');pickControls.className='cjReviewPickControls';pickControls.append(pickSelect,dockButton,button('Annuler',()=>{picking=null;pick.hidden=true;d.hidden=false;placeDialog()}));pick.append(make('span'),pickControls);
  for(const o of cards){
-  const trigger=button('🎯',()=>{panel=o;scope={symbol:o.el.querySelector('.sym').value,timeframe:o.interval,loadToken:o.loadToken};original=desired=null;comment.value='';msg.textContent='';output.hidden=true;scopeText.textContent=scope.symbol+' • '+scope.timeframe+' • Bitunix';d.hidden=false;update();counts();});
+  const trigger=button('🎯',()=>{panel=o;scope={symbol:o.el.querySelector('.sym').value,timeframe:o.interval,loadToken:o.loadToken};original=desired=null;comment.value='';msg.textContent='';output.hidden=true;scopeText.textContent=scope.symbol+' • '+scope.timeframe+' • Bitunix';d.hidden=false;update();counts();placeDialog();});
   trigger.className='cjReviewButton';trigger.title='Évaluer un call';trigger.setAttribute('aria-label','Évaluer un call');o.el.querySelector('.toolbar').append(trigger);
   o.ch.subscribeClick(p=>{if(picking&&panel===o&&typeof p.time==='number')acceptTime(p.time);});
  }

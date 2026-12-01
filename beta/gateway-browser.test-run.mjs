@@ -95,5 +95,27 @@ try{
 
  console.log('CJ_CALL_REVIEW_DRAFT_FIXTURE '+JSON.stringify({count:draft.length,status:draft[0].status,localOnly:true}));
  assert.equal(attempts,4);assert.equal(upstream,3);assert.deepEqual(errors,[]);assert.deepEqual(external,[]);console.log('CJ_PRIVATE_BETA_BROWSER '+JSON.stringify({status:'PASS',...state,cipher:true,upstream,attempts,externalHttp:external.length,pageErrors:errors.length}));
+
+ // Desktop placement is independent from local receipts and candle picker.
+ await page.setViewportSize({width:1280,height:900});
+ await page.locator('#grid .card').first().locator('.cjReviewButton').click();
+ const dialog=page.locator('.cjReviewDialog'), heading=dialog.locator('h3');
+ await page.getByRole('button',{name:'Fenêtre gauche'}).click();
+ const left=await dialog.boundingBox();assert.ok(left.x<=12);
+ await page.getByRole('button',{name:'Fenêtre droite'}).click();
+ const right=await dialog.boundingBox();assert.ok(right.x>left.x+300);
+ await page.getByRole('button',{name:'Fenêtre centre'}).click();
+ const center=await dialog.boundingBox();assert.ok(Math.abs(center.x+center.width/2-640)<3);
+ const h=await heading.boundingBox();await page.mouse.move(h.x+30,h.y+8);await page.mouse.down();await page.mouse.move(h.x+170,h.y+28,{steps:8});await page.mouse.up();
+ const movedDialog=await dialog.boundingBox();assert.ok(movedDialog.x>center.x+100);
+ await page.mouse.move(movedDialog.x+30,movedDialog.y+16);await page.mouse.down();await page.mouse.move(2,2,{steps:8});await page.mouse.up();
+ const clamped=await dialog.boundingBox();assert.ok(clamped.x>=0&&clamped.y>=0);
+ await page.setViewportSize({width:390,height:844});
+ await page.waitForFunction(()=>!matchMedia('(min-width:760px)').matches);
+ assert.equal(await page.getByRole('button',{name:'Fenêtre gauche'}).isVisible(),false);
+ const mobile=await dialog.boundingBox();assert.ok(mobile.x>=0&&mobile.x+mobile.width<=391);
+ const kept=await page.evaluate(()=>JSON.parse(localStorage.getItem('cryptojuju.beta.call-review.confirmed.v1')||'[]'));
+ assert.equal(kept.length,2);assert.deepEqual(errors,[]);
+ console.log('CJ_REVIEW_DIALOG_PLACEMENT '+JSON.stringify({left,right,center,movedDialog,clamped,mobile,receiptsKept:kept.length}));
  await ctx.close();
 }finally{await browser.close();await new Promise(r=>server.close(r));}
