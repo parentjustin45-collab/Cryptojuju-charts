@@ -77,9 +77,9 @@ try{
      const cutoff=bucketTime(Math.floor(Date.now()/1000),o.interval),closed=o.data.filter(b=>b.time<cutoff),rows=o.cjCipherRows;
      const expected=m.calculateCjCipherWaveTrend(closed);
      const dots=o.cipherSeries.wt2.markers(),values=o.cipherSeries.wt1.data();
-     return {tf:o.interval,rows:rows.length,identical:JSON.stringify(rows)===JSON.stringify(expected),green:dots.filter(d=>d.color==='#39ff88').length,red:dots.filter(d=>d.color==='#ff5c78').length,dots:dots.length,expectedDots:expected.filter(x=>x.dotColor).length,closedOnly:dots.every(d=>d.time<cutoff),aligned:values.length===o.data.length&&values.every((v,i)=>v.time===o.data[i].time),visible:o.el.querySelector('.cipherPane').getBoundingClientRect().height>0};
+     return {tf:o.interval,rows:rows.length,identical:JSON.stringify(rows)===JSON.stringify(expected),green:dots.filter(d=>d.color==='#39ff88').length,red:dots.filter(d=>d.color==='#ff5c78').length,dots:dots.length,expectedDots:expected.filter(x=>x.dotColor).length,closedOnly:dots.every(d=>d.time<cutoff),aligned:JSON.stringify(values.filter(v=>Number.isFinite(v.value)).map(v=>({time:v.time,value:v.value})))===JSON.stringify(expected.map(v=>({time:v.time,value:v.wt1}))),seriesCount:values.length,chartCount:o.data.length,visible:o.el.querySelector('.cipherPane').getBoundingClientRect().height>0};
     });
-    assert.equal(v.tf,tf);assert.ok(v.identical&&v.closedOnly&&v.aligned&&v.visible);assert.ok(v.green>0&&v.red>0);assert.equal(v.dots,v.expectedDots);results.push(v);
+    assert.equal(v.tf,tf);assert.ok(v.identical&&v.closedOnly&&v.aligned&&v.visible,JSON.stringify(v));assert.ok(v.green>0&&v.red>0);assert.equal(v.dots,v.expectedDots);results.push(v);
    }
    return results;
   });
