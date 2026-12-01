@@ -4,6 +4,7 @@ on:
     branches: [dev/beta-audit-v1.26.0]
     paths:
       - 'index.html'
+      - 'backtest/agents/cj-cipher*.mjs'
       - 'backtest/ohlc-frontend-history-integration.test.mjs'
       - 'backtest/beta-readiness-browser-audit.mjs'
       - '.github/workflows/beta-readiness-audit.yml'
@@ -19,7 +20,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test backtest/ohlc-frontend-history-integration.test.mjs backtest/ohlc-bitunix-open-envelope.test.mjs backtest/bitunix-duplicate-rollover-replay.test.mjs
+      - run: node --test backtest/ohlc-frontend-history-integration.test.mjs backtest/ohlc-bitunix-open-envelope.test.mjs backtest/bitunix-duplicate-rollover-replay.test.mjs backtest/agents/cj-cipher-wavetrend-v1.test.mjs backtest/agents/cj-cipher-beta-input.test.mjs
       - run: npm install --no-save --no-package-lock playwright@1.56.1 lightweight-charts@4.2.2
       - run: npx playwright install chromium --only-shell
       - run: node backtest/beta-readiness-browser-audit.mjs
