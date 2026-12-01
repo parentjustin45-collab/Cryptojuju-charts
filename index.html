@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<title>CryptoJuju Charts V1.25.2</title>
+<title>CryptoJuju Charts V1.26.0 Pré-bêta</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect x=%226%22 y=%226%22 width=%2252%22 height=%2252%22 rx=%2211%22 fill=%22%23020504%22/%3E%3Cg transform=%22translate(12 12) scale(.62)%22%3E%3Cpath d=%22M27 17H18v21c0 8 5 11 11 11%22 fill=%22none%22 stroke=%22%2339ff88%22 stroke-width=%225%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M45 17v21c0 8-5 11-12 11%22 fill=%22none%22 stroke=%22%2339ff88%22 stroke-width=%225%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M34 14v9M42 10v16M50 16v13%22 stroke=%22%23b8ffcf%22 stroke-width=%222%22/%3E%3Cpath d=%22M31 18h6M39 14h6M47 20h6%22 stroke=%22%2339ff88%22 stroke-width=%224%22/%3E%3C/g%3E%3C/svg%3E">
 <style>
 :root{--bg:#020504;--panel:#050a08;--panel2:#0a120e;--line:#173326;--text:#eef8f1;--muted:#7f9b89;--accent:#39ff88;--green:#39ff88;--red:#ff5c78;--yellow:#eaff62}
@@ -133,9 +133,20 @@ button:active{box-shadow:0 0 12px #39ff8838 inset}
 .cjWatchRow{border-top:1px solid #23452d;margin-top:5px;flex-wrap:wrap}
 .cjWatchHelp{font-size:10px;color:#9bb1a3;line-height:1.35;padding:0 2px 5px}
 @media(max-width:760px){.cjWatchBadge{font-size:9px;padding:2px 4px}}
+
+/* Cipher uses the same chart/panel geometry without changing other indicators. */
+.cipherPane{display:none;position:relative;border-top:1px solid var(--line);background:#050a08}
+.card.cipher-on .cipherPane{display:block;flex:1 1 28%;min-height:62px}
+.card.cipher-on .chartWrap{flex:2 1 50%;min-height:60px}
+.card.cipher-on .momPane,.card.cipher-on .frankPane,.card.cipher-on .zPane{flex-shrink:1;min-height:62px}
+.cipherChart{position:absolute;inset:0;touch-action:none}
+.cipherBadge{position:absolute;left:7px;top:5px;z-index:5;font-size:9px;font-weight:800;color:#a9c7b4;pointer-events:none}
+.drawer{max-height:calc(100% - 50px);overflow-y:auto}
+@media(min-width:901px){.card.scan-side-open .cipherPane{margin-right:370px;width:calc(100% - 370px);max-width:calc(100% - 370px)}}
+@media(max-width:900px){.card.scan-side-open .cipherPane{margin-right:0;width:auto;max-width:none}}
 </style></head>
 <body>
-<header><div class="brand">Crypto<span>Juju</span> Charts <span class="ver">V1.25.2 History Classification</span></div><div class="layout"><button data-l="one">▣</button><button data-l="two">▥</button><button data-l="four">▦</button></div><span id="apiHealth" class="apiHealth" title="État du backend CryptoJuju">API…</span><span id="regHealth" class="regHealth" title="Tests déterministes CryptoJuju" role="button" tabindex="0" aria-label="Ouvrir les tests déterministes">TEST…</span><button id="helpBtn" class="helpBtn" title="Guide CryptoJuju" aria-label="Ouvrir le guide">?</button><button id="reset">↻ Reset</button></header>
+<header><div class="brand">Crypto<span>Juju</span> Charts <span class="ver">V1.26.0 Pré-bêta</span></div><div class="layout"><button data-l="one">▣</button><button data-l="two">▥</button><button data-l="four">▦</button></div><span id="apiHealth" class="apiHealth" title="État du backend CryptoJuju">API…</span><span id="regHealth" class="regHealth" title="Tests déterministes CryptoJuju" role="button" tabindex="0" aria-label="Ouvrir les tests déterministes">TEST…</span><button id="helpBtn" class="helpBtn" title="Guide CryptoJuju" aria-label="Ouvrir le guide">?</button><button id="reset">↻ Reset</button></header>
 
 <div id="guideOverlay" class="guideOverlay"><div class="guideModal" role="dialog" aria-modal="true" aria-label="Guide CryptoJuju"><div class="guideTop"><h2>📘 Guide <span>CryptoJuju Charts</span></h2><button id="guideClose" class="guideClose">✕</button></div><div class="guideBody">
 <div class="guideIntro"><b>Principe :</b> le scanner sert à <b>trouver</b>, le graphique à <b>comprendre</b>, les indicateurs à <b>confirmer</b> et la confluence à <b>décider</b>. Une couleur ou un score n'est jamais une entrée automatique.</div>
@@ -995,6 +1006,7 @@ function syncAxisGeometry(o){
    if(o.momCh)o.momCh.applyOptions({rightPriceScale:{minimumWidth:masterW}});
    if(o.frankCh)o.frankCh.applyOptions({rightPriceScale:{minimumWidth:masterW}});
     if(o.zCh)o.zCh.applyOptions({rightPriceScale:{minimumWidth:masterW}});
+    if(o.cipherCh)o.cipherCh.applyOptions({rightPriceScale:{minimumWidth:masterW}});
  }catch(_){}
 }
 function syncLogicalRange(src,dst,o){
@@ -1316,7 +1328,73 @@ function refreshExperimentalWatch(o){
  });
 }
 
-function renderIndicators(o){Object.values(o.lines).forEach(x=>{try{o.ch.removeSeries(x)}catch(e){}});o.lines={};function add(k,d,w){let s=o.ch.addLineSeries({lineWidth:w,priceLineVisible:false,lastValueVisible:false});s.setData(d);o.lines[k]=s}if(o.el.querySelector('[data-x="e21"]').checked)add("e21",ema(o.data,21),2);if(o.el.querySelector('[data-x="e50"]').checked)add("e50",ema(o.data,50),2);if(o.el.querySelector('[data-x="s200"]').checked)add("s200",sma(o.data,200),1);renderSignalLayers(o);drawSR(o);renderMomentum(o);renderFrank(o);renderZ(o);refreshExperimentalWatch(o)}
+// CJ Cipher: thin UI adapter, canonical calculations imported unchanged.
+let cjCipherModule=null,cjCipherImport=null,cjCipherImportFailed=false;
+function clearCipher(o,message='En attente de données Bitunix vérifiées'){
+ o.cjCipherRows=[];
+ if(o.cipherCh){for(const s of Object.values(o.cipherSeries))s.setData([]);o.cipherSeries.wt2.setMarkers([]);}
+ const badge=o.el.querySelector('.cipherBadge');if(badge)badge.textContent='CJ Cipher WT V1.0 • '+message;
+}
+function ensureCipher(o){
+ if(o.cipherCh)return;
+ const e=o.el.querySelector('.cipherChart');
+ const ch=o.cipherCh=LightweightCharts.createChart(e,{layout:{background:{color:'#050a08'},textColor:'#7f9b89'},grid:{vertLines:{color:'#10261b'},horzLines:{color:'#10261b'}},rightPriceScale:{borderColor:'#245039',minimumWidth:72,scaleMargins:{top:.08,bottom:.08}},timeScale:{visible:true,borderColor:'#245039',timeVisible:true,rightOffset:7,barSpacing:8,minBarSpacing:3},handleScroll:{mouseWheel:false,pressedMouseMove:false,horzTouchDrag:false,vertTouchDrag:false},handleScale:{axisPressedMouseMove:true,mouseWheel:false,pinch:false}});
+ const opts={priceLineVisible:false,lastValueVisible:false,priceFormat:{type:'price',precision:2,minMove:.01}};
+ o.cipherSeries={
+  wt1:ch.addAreaSeries({...opts,lineColor:'#2196f3',topColor:'rgba(33,150,243,.36)',bottomColor:'rgba(33,150,243,.02)',lineWidth:2}),
+  wt2:ch.addAreaSeries({...opts,lineColor:'#3f51ff',topColor:'rgba(63,81,255,.35)',bottomColor:'rgba(63,81,255,.02)',lineWidth:2}),
+  delta:ch.addAreaSeries({...opts,lineColor:'#eaff62',topColor:'rgba(234,255,98,.24)',bottomColor:'rgba(234,255,98,.02)',lineWidth:1})
+ };
+ for(const v of [-60,-53,0,53,60])o.cipherSeries.wt1.createPriceLine({price:v,color:v===0?'#829086':v>0?'#ff5c78':'#39ff88',lineWidth:1,lineStyle:Math.abs(v)===53?2:0,axisLabelVisible:true,title:''});
+ o.cipherObserver=new ResizeObserver(()=>{if(o.cipherCh===ch){ch.applyOptions({width:e.clientWidth,height:e.clientHeight});syncLogicalRange(o.ch,ch,o);}});
+ o.cipherObserver.observe(e);syncAxisGeometry(o);
+}
+function refreshCipherEvidence(o){
+ const m=cjCipherModule,tf=o.interval,step=m?.CIPHER_BETA_STEPS[tf];
+ if(!step||!o.cjCipherVerified?.length||!o.el.querySelector('[data-x="cipher"]')?.checked||getComputedStyle(o.el).display==='none')return;
+ const current=bucketTime(Math.floor(Date.now()/1000),tf),target=current-step;
+ if(o.cjCipherVerified.at(-1).time>=target||!o.data.some(b=>b.time===target)||o.cjCipherRefreshInFlight)return;
+ if(o.cjCipherRefreshTarget!==target){o.cjCipherRefreshTarget=target;o.cjCipherRefreshAttempts=0;o.cjCipherRefreshAt=0;}
+ if(o.cjCipherRefreshAttempts>=3||Date.now()-o.cjCipherRefreshAt<30000)return;
+ const token=o.loadToken,symbol=o.el.querySelector('.sym').value,requestedAt=Date.now();
+ o.cjCipherRefreshAttempts++;o.cjCipherRefreshAt=requestedAt;o.cjCipherRefreshInFlight=true;
+ // Existing bounded 8-candle same-exchange anchor fetch. Never trust a trade-only
+ // provisional candle simply because the wall clock passed its close.
+ cjFetchBitunixHistoryAnchors(symbol,tf,current).then(raw=>{
+  if(token!==o.loadToken||tf!==o.interval)return;
+  const merged=new Map(o.cjCipherVerified.map(b=>[b.time,b]));
+  for(const b of raw)merged.set(b.time,b);
+  const prep=cjPrepareBitunixHistoricalEnvelope([...merged.values()].sort((a,b)=>a.time-b.time),tf,requestedAt);
+  const snapshot=m.cipherVerifiedSnapshot(prep,tf,requestedAt);
+  if(snapshot.at(-1)?.time!==target)throw Error('CIPHER_CLOSE_UNVERIFIED');
+  o.cjCipherVerified=snapshot.slice(-510);
+ }).catch(()=>{}).finally(()=>{if(token===o.loadToken){o.cjCipherRefreshInFlight=false;renderCipher(o)}});
+}
+function renderCipher(o){
+ const on=!!o.el.querySelector('[data-x="cipher"]')?.checked;
+ o.el.classList.toggle('cipher-on',on);
+ if(!on){if(o.cipherCh){o.cipherObserver?.disconnect();o.cipherCh.remove();o.cipherCh=null;o.cipherSeries=null;}o.cjCipherRows=[];return;}
+ ensureCipher(o);
+ if(!cjCipherModule){
+  clearCipher(o,cjCipherImportFailed?'Module indisponible':'Chargement du module…');
+  if(!cjCipherImport&&!cjCipherImportFailed)cjCipherImport=import('./backtest/agents/cj-cipher-beta-input.mjs').then(m=>{cjCipherModule=m;for(const card of cards)renderCipher(card)}).catch(()=>{cjCipherImportFailed=true;for(const card of cards)if(card.el.querySelector('[data-x="cipher"]')?.checked)clearCipher(card,'Module indisponible')});
+  return;
+ }
+ try{
+  const m=cjCipherModule;
+  if(!m.CIPHER_BETA_STEPS[o.interval]||!o.cjCipherHistory){clearCipher(o,'Historique Bitunix non vérifié');return;}
+  if(!o.cjCipherVerified)o.cjCipherVerified=m.cipherVerifiedSnapshot(o.cjCipherHistory.prep,o.interval,o.cjCipherHistory.requestedAt);
+  const output=m.cipherChartRows(o.data,o.cjCipherVerified,o.interval,Date.now());
+  const rows=o.cjCipherRows=output.rows,map=new Map(rows.map(x=>[x.time,x]));
+  for(const [k,field] of [['wt1','wt1'],['wt2','wt2'],['delta','displayWaveDifference']])o.cipherSeries[k].setData(o.data.map(b=>{const v=map.get(b.time)?.[field];return Number.isFinite(v)?{time:b.time,value:v}:{time:b.time}}));
+  o.cipherSeries.wt2.setMarkers(rows.filter(x=>x.dotColor).map(x=>({time:x.time,position:'inBar',color:x.dotColor==='lime'?'#39ff88':'#ff5c78',shape:'circle',size:1.2})));
+  const last=rows.at(-1),pending=output.pending;
+  o.el.querySelector('.cipherBadge').textContent='CJ Cipher WT V1.0 • '+(last?'WT1 '+last.wt1.toFixed(2)+(last.wt2===null?'':' / WT2 '+last.wt2.toFixed(2)):'Aucune clôture vérifiée')+(pending?' • '+pending+' en attente de vérification':' • clôtures vérifiées');
+  syncLogicalRange(o.ch,o.cipherCh,o);refreshCipherEvidence(o);
+ }catch(_){clearCipher(o,'Calcul bloqué : données non vérifiées')}
+}
+
+function renderIndicators(o){Object.values(o.lines).forEach(x=>{try{o.ch.removeSeries(x)}catch(e){}});o.lines={};function add(k,d,w){let s=o.ch.addLineSeries({lineWidth:w,priceLineVisible:false,lastValueVisible:false});s.setData(d);o.lines[k]=s}if(o.el.querySelector('[data-x="e21"]').checked)add("e21",ema(o.data,21),2);if(o.el.querySelector('[data-x="e50"]').checked)add("e50",ema(o.data,50),2);if(o.el.querySelector('[data-x="s200"]').checked)add("s200",sma(o.data,200),1);renderSignalLayers(o);drawSR(o);renderMomentum(o);renderFrank(o);renderZ(o);renderCipher(o);refreshExperimentalWatch(o)}
 
 /* V1.22.1 P2 — indicator engine boundary.
    References only: validated implementations remain unchanged. */
@@ -1845,7 +1923,7 @@ async function cjRecoverSignalOutcomes(tf,onProgress){
   while(idx<syms.length){
    const symbol=syms[idx++];
    try{
-    const h=await tryHistory(symbol,tf);
+    const requestedAt=Date.now(),h=await tryHistory(symbol,tf);h.cjRequestedAt=requestedAt;
     const key=symbol+'|'+tf;
     if(String(h?.source||"").startsWith("Bitunix"))historyCache.set(key,h);
     const data=await cjValidatedScannerHistory(h,symbol,tf);
@@ -1909,7 +1987,7 @@ function initScanner(o){
   let idx=0;
   async function worker(){while(idx<candidates.length&&active()){
    const x=candidates[idx++];try{
-    const h=await tryHistory(x.symbol,tf);
+    const requestedAt=Date.now(),h=await tryHistory(x.symbol,tf);h.cjRequestedAt=requestedAt;
     if(!active())return;
     const data=await cjValidatedScannerHistory(h,x.symbol,tf);
     if(!active())return;
@@ -1933,7 +2011,7 @@ function initScanner(o){
 function indicatorStorageKey(i){return "cjIndicators18_"+i}
 function saveIndicatorState(o){let st={};o.el.querySelectorAll("input[data-x]").forEach(x=>st[x.dataset.x]=!!x.checked);localStorage.setItem(indicatorStorageKey(o.i),JSON.stringify(st))}
 function restoreIndicatorState(o){try{let st=JSON.parse(localStorage.getItem(indicatorStorageKey(o.i))||"null");if(!st)return;o.el.querySelectorAll("input[data-x]").forEach(x=>{if(Object.prototype.hasOwnProperty.call(st,x.dataset.x))x.checked=!!st[x.dataset.x]})}catch(_){}}
-function make(i){let sv=JSON.parse(localStorage.getItem("cj16_"+i)||"null")||def[i],el=document.createElement("section");el.className="card";el.innerHTML=`<div class="toolbar"><button class="watchBtn">🔎 <span class="curSym">${sv.s}</span></button><select class="sym" style="display:none"><option selected>${sv.s}</option></select><select class="tf">${Object.entries(frames).map(([k,v])=>`<option value="${v}" ${v===sv.f?"selected":""}>${k}</option>`).join("")}</select><button class="indBtn">＋ Indicateurs</button><button class="scanBtn">📊 <span class="scanLabel">Scanner</span></button><button class="fs">⛶</button></div><div class="scanDrawer"><div class="scanHead"><input class="scanSearch" type="search" placeholder="Filtrer les tokens…" autocomplete="off"><button class="scanMode" type="button">24H</button><button class="scanHistory" type="button">🕘 HIST</button><button class="scanSort" type="button">% ↓</button></div><div class="scanMeta">Chargement du marché 24 h…</div><div class="scanList"></div></div><div class="watchDrawer"><input class="watchSearch" type="search" placeholder="Rechercher un symbole…" autocomplete="off"><div class="watchMeta"></div><div class="watchList"></div></div><div class="chartWrap"><div class="chart"></div><canvas class="srOverlay"></canvas><div class="priceGesture"></div><div class="countdown">⏳ <b>--:--</b></div><div class="watermark"><span class="wmSymbol"></span><span class="wmTf"></span><div class="ohlc">O — H — L — C —</div></div></div><div class="momPane"><div class="momChart"></div><canvas class="momDivOverlay"></canvas><div class="momPriceGesture"></div><div class="momBadge">Momentum Fusion</div></div><div class="frankPane"><div class="frankChart"></div><div class="frankPriceGesture"></div><div class="frankBadge">Frank Test v2.2 Clean</div></div><div class="zPane"><div class="zChart"></div><div class="zPriceGesture"></div><div class="zBadge">CQ Rolling Z-Score</div></div><div class="drawer"><h3>Indicateurs CryptoJuju</h3><label class="row"><input type="checkbox" data-x="e21" checked>EMA 21 <button type="button" class="infoBtn" data-help="ema">ⓘ</button></label><label class="row"><input type="checkbox" data-x="e50">EMA 50 <button type="button" class="infoBtn" data-help="ema">ⓘ</button></label><label class="row"><input type="checkbox" data-x="s200">SMA 200 <button type="button" class="infoBtn" data-help="ema">ⓘ</button></label><label class="row"><input type="checkbox" data-x="vector">Vector Always In Trade V1.1 <button type="button" class="infoBtn" data-help="vector">ⓘ</button></label><label class="row cjWatchRow" title="Recherche Vector V1.4 : WATCH n’est pas un ordre de trading"><input type="checkbox" data-x="watchstate"> WATCH · Retournement possible (expérimental)</label><div class="cjWatchHelp">Désactivé par défaut • Observation seulement • Aucune flèche ni entrée/sortie de position.</div><label class="row"><input type="checkbox" data-x="speed">CJ SPEED Candle V3.0 <button type="button" class="infoBtn" data-help="speed">ⓘ</button></label><label class="row"><input type="checkbox" data-x="sr">CJ AI Support Resistance Zones V2 <button type="button" class="infoBtn" data-help="sr">ⓘ</button></label><label class="row"><input type="checkbox" data-x="momfusion">Momentum Fusion <button type="button" class="infoBtn" data-help="momentum">ⓘ</button></label><label class="row"><input type="checkbox" data-x="frank">Frank Test v2.2 Clone <button type="button" class="infoBtn" data-help="frank">ⓘ</button></label><label class="row"><input type="checkbox" data-x="zscore">CQ Rolling Z-Score Trend PRO <button type="button" class="infoBtn" data-help="zscore">ⓘ</button></label><div style="font-size:10px;color:#7f9b89;padding-top:8px">V1.15.4 : Clean S/R • zones actives prioritaires • affichage anti-chevauchement • zones indépendantes par graphique.</div></div><div class="hint"><span><span class="ws wait">🟡 WS attente</span> • <span class="feed">Chargement…</span></span><span class="tick">Aucun tick LIVE reçu</span><span class="cjWatchBadge" role="status" aria-live="polite" title="Vector WATCH expérimental • pas un signal de trading" hidden></span></div>`;document.querySelector("#grid").appendChild(el);let ce=el.querySelector(".chart"),interval=sv.f,ch=LightweightCharts.createChart(ce,{layout:{background:{color:"#050a08"},textColor:"#a9c7b4"},grid:{vertLines:{color:"#10261b"},horzLines:{color:"#10261b"}},rightPriceScale:{visible:true,borderColor:"#245039",scaleMargins:{top:.08,bottom:.08},minimumWidth:72},timeScale:{visible:true,borderColor:"#245039",timeVisible:true,secondsVisible:false,rightOffset:7,barSpacing:8,minBarSpacing:3,tickMarkFormatter:t=>dateLabel(t,interval)},crosshair:{mode:LightweightCharts.CrosshairMode.Normal},handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:true},handleScale:{axisPressedMouseMove:true,mouseWheel:true,pinch:true}}),cs=ch.addCandlestickSeries({upColor:"#ffffff",downColor:"#7f8792",borderVisible:false,wickUpColor:"#ffffff",wickDownColor:"#7f8792",priceLineVisible:true,lastValueVisible:true}),o={i,el,ch,cs,data:[],lines:{},ws:null,wsToken:0,reconnectTimer:null,pinger:null,indTimer:null,countdownTimer:null,healthTimer:null,lastWsMessageAt:0,lastMarketTickAt:0,wsConnectedAt:0,lastResyncAt:0,srCanvas:el.querySelector(".srOverlay"),momCh:null,momSeries:null,frankCh:null,frankMain:null,frankSeries:[],zCh:null,zMain:null,zHist:null,zSeries:[],syncingRange:false,get interval(){return interval},set interval(v){interval=v}};
+function make(i){let sv=JSON.parse(localStorage.getItem("cj16_"+i)||"null")||def[i],el=document.createElement("section");el.className="card";el.innerHTML=`<div class="toolbar"><button class="watchBtn">🔎 <span class="curSym">${sv.s}</span></button><select class="sym" style="display:none"><option selected>${sv.s}</option></select><select class="tf">${Object.entries(frames).map(([k,v])=>`<option value="${v}" ${v===sv.f?"selected":""}>${k}</option>`).join("")}</select><button class="indBtn">＋ Indicateurs</button><button class="scanBtn">📊 <span class="scanLabel">Scanner</span></button><button class="fs">⛶</button></div><div class="scanDrawer"><div class="scanHead"><input class="scanSearch" type="search" placeholder="Filtrer les tokens…" autocomplete="off"><button class="scanMode" type="button">24H</button><button class="scanHistory" type="button">🕘 HIST</button><button class="scanSort" type="button">% ↓</button></div><div class="scanMeta">Chargement du marché 24 h…</div><div class="scanList"></div></div><div class="watchDrawer"><input class="watchSearch" type="search" placeholder="Rechercher un symbole…" autocomplete="off"><div class="watchMeta"></div><div class="watchList"></div></div><div class="chartWrap"><div class="chart"></div><canvas class="srOverlay"></canvas><div class="priceGesture"></div><div class="countdown">⏳ <b>--:--</b></div><div class="watermark"><span class="wmSymbol"></span><span class="wmTf"></span><div class="ohlc">O — H — L — C —</div></div></div><div class="momPane"><div class="momChart"></div><canvas class="momDivOverlay"></canvas><div class="momPriceGesture"></div><div class="momBadge">Momentum Fusion</div></div><div class="frankPane"><div class="frankChart"></div><div class="frankPriceGesture"></div><div class="frankBadge">Frank Test v2.2 Clean</div></div><div class="zPane"><div class="zChart"></div><div class="zPriceGesture"></div><div class="zBadge">CQ Rolling Z-Score</div></div><div class="cipherPane"><div class="cipherChart"></div><div class="cipherBadge" role="status">CJ Cipher WT V1.0</div></div><div class="drawer"><h3>Indicateurs CryptoJuju</h3><label class="row"><input type="checkbox" data-x="e21" checked>EMA 21 <button type="button" class="infoBtn" data-help="ema">ⓘ</button></label><label class="row"><input type="checkbox" data-x="e50">EMA 50 <button type="button" class="infoBtn" data-help="ema">ⓘ</button></label><label class="row"><input type="checkbox" data-x="s200">SMA 200 <button type="button" class="infoBtn" data-help="ema">ⓘ</button></label><label class="row"><input type="checkbox" data-x="vector">Vector Always In Trade V1.1 <button type="button" class="infoBtn" data-help="vector">ⓘ</button></label><label class="row cjWatchRow" title="Recherche Vector V1.4 : WATCH n’est pas un ordre de trading"><input type="checkbox" data-x="watchstate"> WATCH · Retournement possible (expérimental)</label><div class="cjWatchHelp">Désactivé par défaut • Observation seulement • Aucune flèche ni entrée/sortie de position.</div><label class="row"><input type="checkbox" data-x="speed">CJ SPEED Candle V3.0 <button type="button" class="infoBtn" data-help="speed">ⓘ</button></label><label class="row"><input type="checkbox" data-x="sr">CJ AI Support Resistance Zones V2 <button type="button" class="infoBtn" data-help="sr">ⓘ</button></label><label class="row"><input type="checkbox" data-x="momfusion">Momentum Fusion <button type="button" class="infoBtn" data-help="momentum">ⓘ</button></label><label class="row"><input type="checkbox" data-x="frank">Frank Test v2.2 Clone <button type="button" class="infoBtn" data-help="frank">ⓘ</button></label><label class="row"><input type="checkbox" data-x="cipher">CJ Cipher — WaveTrend V1.0 <button type="button" class="infoBtn" data-help="cipher">ⓘ</button></label><label class="row"><input type="checkbox" data-x="zscore">CQ Rolling Z-Score Trend PRO <button type="button" class="infoBtn" data-help="zscore">ⓘ</button></label><div style="font-size:10px;color:#7f9b89;padding-top:8px">V1.15.4 : Clean S/R • zones actives prioritaires • affichage anti-chevauchement • zones indépendantes par graphique.</div></div><div class="hint"><span><span class="ws wait">🟡 WS attente</span> • <span class="feed">Chargement…</span></span><span class="tick">Aucun tick LIVE reçu</span><span class="cjWatchBadge" role="status" aria-live="polite" title="Vector WATCH expérimental • pas un signal de trading" hidden></span></div>`;document.querySelector("#grid").appendChild(el);let ce=el.querySelector(".chart"),interval=sv.f,ch=LightweightCharts.createChart(ce,{layout:{background:{color:"#050a08"},textColor:"#a9c7b4"},grid:{vertLines:{color:"#10261b"},horzLines:{color:"#10261b"}},rightPriceScale:{visible:true,borderColor:"#245039",scaleMargins:{top:.08,bottom:.08},minimumWidth:72},timeScale:{visible:true,borderColor:"#245039",timeVisible:true,secondsVisible:false,rightOffset:7,barSpacing:8,minBarSpacing:3,tickMarkFormatter:t=>dateLabel(t,interval)},crosshair:{mode:LightweightCharts.CrosshairMode.Normal},handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:true},handleScale:{axisPressedMouseMove:true,mouseWheel:true,pinch:true}}),cs=ch.addCandlestickSeries({upColor:"#ffffff",downColor:"#7f8792",borderVisible:false,wickUpColor:"#ffffff",wickDownColor:"#7f8792",priceLineVisible:true,lastValueVisible:true}),o={i,el,ch,cs,data:[],lines:{},ws:null,wsToken:0,reconnectTimer:null,pinger:null,indTimer:null,countdownTimer:null,healthTimer:null,lastWsMessageAt:0,lastMarketTickAt:0,wsConnectedAt:0,lastResyncAt:0,srCanvas:el.querySelector(".srOverlay"),momCh:null,momSeries:null,frankCh:null,frankMain:null,frankSeries:[],zCh:null,zMain:null,zHist:null,zSeries:[],syncingRange:false,get interval(){return interval},set interval(v){interval=v}};
 // V1.16.8 — Mobile TradingView-like navigation.
 // Lock auto-scale as soon as a one-finger gesture begins. This prevents the
 // shorter price pane (when Momentum Fusion is open) from re-scaling/stretching
@@ -1991,7 +2069,7 @@ ce.addEventListener('pointerup',endDeskNav,{passive:true});
 ce.addEventListener('pointercancel',endDeskNav,{passive:true});
 ce.addEventListener('pointerleave',ev=>{if(!ev.buttons)endDeskNav()},{passive:true});
 
-try{ch.timeScale().subscribeVisibleLogicalRangeChange(r=>{if(!r||o.syncingRange)return;o.syncingRange=true;try{syncAxisGeometry(o);if(o.frankCh)o.frankCh.timeScale().setVisibleLogicalRange(r);if(o.zCh)o.zCh.timeScale().setVisibleLogicalRange(r);if(o.momCh)o.momCh.timeScale().setVisibleLogicalRange(r)}catch(_){}o.syncingRange=false})}catch(_){}
+try{ch.timeScale().subscribeVisibleLogicalRangeChange(r=>{if(!r||o.syncingRange)return;o.syncingRange=true;try{syncAxisGeometry(o);if(o.frankCh)o.frankCh.timeScale().setVisibleLogicalRange(r);if(o.zCh)o.zCh.timeScale().setVisibleLogicalRange(r);if(o.cipherCh)o.cipherCh.timeScale().setVisibleLogicalRange(r);if(o.momCh)o.momCh.timeScale().setVisibleLogicalRange(r)}catch(_){}o.syncingRange=false})}catch(_){}
 const wd=el.querySelector(".watchDrawer"),wq=el.querySelector(".watchSearch"),wl=el.querySelector(".watchList"),wm=el.querySelector(".watchMeta");
 function renderWatch(q=""){q=q.trim().toLowerCase();let arr=q?WATCHLIST.filter(x=>watchText(x).includes(q)):WATCHLIST;wm.textContent=`${arr.length} résultat(s) • 667 symboles`;let shown=arr.slice(0,160);wl.innerHTML=shown.map(x=>`<button class="watchItem" data-w="${WATCHLIST.indexOf(x)}"><span class="watchTicker">${x.tv}</span><span class="watchType">${watchType(x)}</span></button>`).join("")+(arr.length>shown.length?`<div class="watchEmpty">${arr.length-shown.length} autres résultats — précise la recherche</div>`:"");wl.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>{const x=WATCHLIST[+b.dataset.w];if(!chartableSymbol(x)){wm.textContent=`${x.tv} • marché conservé; source graphique à ajouter`;return}const sel=el.querySelector(".sym");sel.innerHTML=`<option selected>${x.symbol}</option>`;el.querySelector(".curSym").textContent=x.tv;wd.classList.remove("open");load(o)})}
 el.querySelector(".watchBtn").onclick=()=>{wd.classList.toggle("open");if(wd.classList.contains("open")){renderWatch(wq.value);setTimeout(()=>wq.focus(),30)}};
@@ -2035,13 +2113,14 @@ cjModule("chartFactory",{
 });
 
 const historyCache=new Map();
-async function load(o){stopLive(o);o.cjHistoryRaw=null;o.cjHistoryQuality=null;o.cjWatchSerial=(o.cjWatchSerial||0)+1;o.cjWatchKey=null;o.cjWatchValue=null;const oldWatchBadge=o.el.querySelector(".cjWatchBadge");if(oldWatchBadge&&!oldWatchBadge.hidden){oldWatchBadge.dataset.status="insufficient";oldWatchBadge.textContent="WATCH · changement de graphique…"}const loadToken=(o.loadToken||0)+1;o.loadToken=loadToken;let s=o.el.querySelector(".sym").value,f=o.el.querySelector(".tf").value,key=s+"|"+f;o.interval=f;o.ch.applyOptions({timeScale:{tickMarkFormatter:t=>dateLabel(t,f)}});o.el.querySelector(".wmSymbol").textContent=s.replace("USDT"," / USDT");o.el.querySelector(".wmTf").textContent=Object.keys(frames).find(k=>frames[k]===f)||f;o.el.querySelector(".tick").textContent="Aucun tick LIVE reçu";localStorage.setItem("cj16_"+o.i,JSON.stringify({s,f}));try{let h=historyCache.get(key);if(h && !String(h.source||"").startsWith("Bitunix")){historyCache.delete(key);h=null}if(h){o.el.querySelector(".feed").textContent="Cache Bitunix instantané…"}else{o.el.querySelector(".feed").textContent="Chargement historique Bitunix…";h=await tryHistory(s,f);if(loadToken!==o.loadToken)return;if(String(h.source||"").startsWith("Bitunix"))historyCache.set(key,h)}if(loadToken!==o.loadToken)return;let prep=await cjPrepareHistoryForUse(h,s,f);
+async function load(o){stopLive(o);clearTimeout(o.indTimer);o.cjCipherHistory=null;o.cjCipherVerified=null;o.cjCipherRefreshInFlight=false;o.cjCipherRefreshTarget=null;clearCipher(o,'Chargement…');o.cjHistoryRaw=null;o.cjHistoryQuality=null;o.cjWatchSerial=(o.cjWatchSerial||0)+1;o.cjWatchKey=null;o.cjWatchValue=null;const oldWatchBadge=o.el.querySelector(".cjWatchBadge");if(oldWatchBadge&&!oldWatchBadge.hidden){oldWatchBadge.dataset.status="insufficient";oldWatchBadge.textContent="WATCH · changement de graphique…"}const loadToken=(o.loadToken||0)+1;o.loadToken=loadToken;let s=o.el.querySelector(".sym").value,f=o.el.querySelector(".tf").value,key=s+"|"+f;o.interval=f;o.ch.applyOptions({timeScale:{tickMarkFormatter:t=>dateLabel(t,f)}});o.el.querySelector(".wmSymbol").textContent=s.replace("USDT"," / USDT");o.el.querySelector(".wmTf").textContent=Object.keys(frames).find(k=>frames[k]===f)||f;o.el.querySelector(".tick").textContent="Aucun tick LIVE reçu";localStorage.setItem("cj16_"+o.i,JSON.stringify({s,f}));try{let h=historyCache.get(key);if(h && !String(h.source||"").startsWith("Bitunix")){historyCache.delete(key);h=null}if(h){o.el.querySelector(".feed").textContent="Cache Bitunix instantané…"}else{o.el.querySelector(".feed").textContent="Chargement historique Bitunix…";const requestedAt=Date.now();h=await tryHistory(s,f);h.cjRequestedAt=requestedAt;if(loadToken!==o.loadToken)return;if(String(h.source||"").startsWith("Bitunix"))historyCache.set(key,h)}if(loadToken!==o.loadToken)return;let prep=await cjPrepareHistoryForUse(h,s,f);
  if(loadToken!==o.loadToken)return;
  o.cjHistoryRaw=prep.raw;o.cjHistoryQuality=prep;
  if(prep.status==="BLOCKED")throw Error("OHLC BITUNIX BLOQUÉ : "+prep.issues.length+
   " anomalie(s) non vérifiée(s) dans les chandelles historiques");
+ o.cjCipherHistory=prep.audited&&['CLEAN_RAW','DERIVED_WITH_RAW_PROVENANCE'].includes(prep.status)?{prep:{...prep,data:prep.data.map(b=>({...b}))},requestedAt:Number.isFinite(h.cjRequestedAt)?h.cjRequestedAt:(prep.data.at(-1)?.time||0)*1000}:null;
  o.data=prep.data;if(o.data.length)applyDisplayPricePrecision(o,o.data.at(-1).close);o.cs.setData(o.data);try{o.ch.priceScale("right").applyOptions({autoScale:true,scaleMargins:{top:.08,bottom:.08}})}catch(_){}renderIndicators(o);o.ch.timeScale().fitContent();requestAnimationFrame(()=>{try{o.ch.priceScale("right").applyOptions({autoScale:true,scaleMargins:{top:.08,bottom:.08}})}catch(_){}syncAxisGeometry(o);if(o.frankCh)syncLogicalRange(o.ch,o.frankCh,o);if(o.momCh)syncLogicalRange(o.ch,o.momCh,o);if(o.zCh)syncLogicalRange(o.ch,o.zCh,o)});o.historySource=h.source;o.historyFetchedAt=Date.now();const sameSource=String(h.source||"").startsWith("Bitunix");o.el.querySelector(".feed").textContent=`${o.data.length} chandelle(s) • SOURCE: ${h.source}${historyCache.has(key)?" • cache TF":""}${sameSource?" • LIVE compatible":" • historique seulement"}`;o.el.querySelector(".feed").textContent+=" • OHLC "+prep.status+(prep.audited?" ("+prep.corrected.length+" dérivée(s))":" • non validé pour la bêta");
- if(o.data.length)updateLastUI(o,o.data.at(-1),false)}catch(e){if(loadToken!==o.loadToken)return;console.error(e);o.data=[];o.historySource="";o.cs.setData([]);refreshExperimentalWatch(o);o.el.querySelector(".feed").textContent=e.message}if(loadToken!==o.loadToken)return;startLive(o,s,f);startCountdown(o)}
+ if(o.data.length)updateLastUI(o,o.data.at(-1),false)}catch(e){if(loadToken!==o.loadToken)return;console.error(e);o.data=[];o.historySource="";o.cjCipherHistory=null;o.cjCipherVerified=null;clearCipher(o);o.cs.setData([]);refreshExperimentalWatch(o);o.el.querySelector(".feed").textContent=e.message}if(loadToken!==o.loadToken)return;startLive(o,s,f);startCountdown(o)}
 /* V1.22.1 P2 — scanner boundary.
    Scanner calculations and UI behavior are not changed. */
 cjModule("scanner",{
@@ -2072,6 +2151,7 @@ cjModule("layout",{set:setL});
   sr:['AI Support / Resistance Zones V2','Repère automatiquement les zones où le prix pourrait réagir. Support ne signifie pas LONG automatique et résistance ne signifie pas SHORT automatique : une cassure forte peut changer complètement la lecture.'],
   momentum:['Momentum Fusion','Combine RSI, Stochastic RSI, Momentum, tendance et divergences pour mesurer la force interne du mouvement. Prix et Momentum qui accélèrent ensemble renforcent la confirmation; un Momentum qui faiblit peut signaler un mouvement plus fragile.'],
   frank:['Frank Test v2.2','Oscillateur de tendance avec zones de lecture et divergences. Les niveaux 85 / 75 / 50 / 25 / 15 donnent le contexte d’extension et de force. Ce n’est pas un BUY/SELL automatique.'],
+  cipher:['CJ Cipher — WaveTrend V1.0','WT1/WT2 (10, 21, 4), différence et niveaux ±60/±53. Points verts et rouges uniquement sur croisements confirmés des bougies Bitunix fermées et vérifiées. Aucun signal automatique de trading; aucun point intrabar.'],
   zscore:['CQ Rolling Z-Score','Mesure l’écart du mouvement par rapport à son comportement moyen récent. Près de 0 = plus normal; positif élevé = extension vers le haut; négatif important = extension vers le bas. Un extrême ne garantit pas un retournement.']
  };
  function openGuide(e){e?.preventDefault();e?.stopPropagation();overlay?.classList.add('open');document.body.style.overflow='hidden'}
