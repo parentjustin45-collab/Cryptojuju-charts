@@ -1,9 +1,5 @@
 name: Beta targeted real Bitunix audit
 on:
-  push:
-    branches: [dev/beta-audit-v1.26.0]
-    paths:
-      - '.github/workflows/beta-real-bitunix-audit.yml'
   workflow_dispatch:
 permissions:
   contents: read
