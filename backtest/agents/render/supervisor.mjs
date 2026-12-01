@@ -13,7 +13,7 @@ import {SPECIALISTS,dueSpecialists,utcSlot,assessBitunixData,summarizeDiagnostic
 import {initializeSpecialistMemory} from './knowledge.mjs';
 import {initializeArchive,archiveAgentArtifacts,archiveCapacity} from './archive.mjs';
 import {runHistoricalBridgeIfEnabled} from './historical-bridge-scheduler.mjs';
-import {runBinanceBatch} from './binance-library.mjs';
+import {runBinanceBatch,runBinanceExpansionBatch} from './binance-library.mjs';
 import {runOlderHistoryBatch} from './older-history-worker.mjs';
 import {runOlderDiagnostic} from './older-history-diagnostic.mjs';
 import {runPepeAnchorRecovery} from './older-pepe-anchor-recovery.mjs';
@@ -561,7 +561,7 @@ export async function main(){
       }
       // Separate source, staggered between specialist slots; one busy gate.
       if(process.env.CJ_BINANCE_ARCHIVES_ENABLED==='1' && r.completed.length===0 && new Date().getUTCMinutes()%10===7){
-        try{console.log('CJ_BINANCE_ARCHIVES '+JSON.stringify(await runBinanceBatch(db)));}
+        try{const result=await runBinanceBatch(db);console.log('CJ_BINANCE_ARCHIVES '+JSON.stringify(result));if(process.env.CJ_BINANCE_EXPANSION_ENABLED==='1'&&result.status==='BINANCE_BATCH_COMPLETE'&&result.verifiedArchives===1775&&result.verifiedBars===1280806&&result.results.length===0)console.log('CJ_BINANCE_EXPANSION '+JSON.stringify(await runBinanceExpansionBatch(db)));}
         catch(e){console.error('CJ_BINANCE_ARCHIVES_ERROR '+String(e?.message??e).slice(0,180));}
       }
     }catch(e){
@@ -632,7 +632,7 @@ export async function main(){
   }
   if(process.env.CJ_BINANCE_ARCHIVES_ENABLED==='1'&&!busy){
     busy=true;
-    try{console.log('CJ_BINANCE_ARCHIVES_BOOTSTRAP '+JSON.stringify(await runBinanceBatch(db,{limit:3})));}
+    try{const result=await runBinanceBatch(db,{limit:3});console.log('CJ_BINANCE_ARCHIVES_BOOTSTRAP '+JSON.stringify(result));if(process.env.CJ_BINANCE_EXPANSION_ENABLED==='1'&&result.status==='BINANCE_BATCH_COMPLETE'&&result.verifiedArchives===1775&&result.verifiedBars===1280806&&result.results.length===0)console.log('CJ_BINANCE_EXPANSION '+JSON.stringify(await runBinanceExpansionBatch(db,{limit:3})));}
     catch(e){console.error('CJ_BINANCE_ARCHIVES_ERROR '+String(e?.message??e).slice(0,180));}
     finally{busy=false;}
   }

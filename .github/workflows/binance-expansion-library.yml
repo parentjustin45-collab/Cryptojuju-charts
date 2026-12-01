@@ -1,0 +1,36 @@
+name: Binance expansion isolated PostgreSQL gate
+on:
+  push:
+    branches: [dev/binance-five-new-tokens]
+    paths:
+      - 'backtest/agents/render/binance-library.mjs'
+      - 'backtest/agents/render/binance-expansion*'
+      - '.github/workflows/binance-expansion-library.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: testpassword
+          POSTGRES_DB: cjtest
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check backtest/agents/render/supervisor.mjs
+      - run: node --test backtest/agents/render/binance-library.test.mjs backtest/agents/render/binance-expansion.test.mjs backtest/agents/render/binance-composite-integration.test.mjs backtest/agents/render/binance-repair-schedule.test.mjs backtest/agents/render/historical-integrity-audit.test.mjs backtest/agents/render-runtime.test.mjs
+      - run: npm install --no-audit --no-fund
+        working-directory: backtest/agents/render
+      - run: node backtest/agents/render/binance-expansion-integration.mjs
+        env:
+          DATABASE_URL: postgresql://postgres:testpassword@localhost:5432/cjtest
+          CJ_ARCHIVE_DISK_BUDGET_BYTES: '10000000000'

@@ -1,0 +1,731 @@
+{
+  "sourceRun": 46730653479,
+  "sourceJob": 142940770793,
+  "results": [
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "ADAUSDT",
+      "timeframe": "15m",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 175296,
+      "archiveCount": 83,
+      "zipBytes": 7434031,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/ADAUSDT/15m/ADAUSDT-15m-2021-11.zip",
+          "sha256": "9fc2d7bdc0951753727fc16ab465986ab4f0856a77a39bf198f3f40b9fc496e6",
+          "zipBytes": 125743,
+          "firstMs": 1635724800000,
+          "lastMs": 1638315900000,
+          "bars": 2880
+        },
+        {
+          "key": "data/futures/um/daily/klines/ADAUSDT/15m/ADAUSDT-15m-2026-11-23.zip",
+          "sha256": "de512e012b642dbe0809648aec5e109aedff5e5a53fbdc0dadcaffa3eb00d254",
+          "zipBytes": 4294,
+          "firstMs": 1795392000000,
+          "lastMs": 1795477500000,
+          "bars": 96
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "ADAUSDT",
+      "timeframe": "1d",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 1826,
+      "archiveCount": 83,
+      "zipBytes": 121169,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/ADAUSDT/1d/ADAUSDT-1d-2021-11.zip",
+          "sha256": "1c97541e43d93c9acd40da54606de9fabdad96e8dfdc6fc3999a07afd8fb3c34",
+          "zipBytes": 1811,
+          "firstMs": 1635724800000,
+          "lastMs": 1638230400000,
+          "bars": 30
+        },
+        {
+          "key": "data/futures/um/daily/klines/ADAUSDT/1d/ADAUSDT-1d-2026-11-23.zip",
+          "sha256": "fc72385b7b5b5b3f6c672da209c03ebe3d0acd5678471648725e246ce31b3071",
+          "zipBytes": 346,
+          "firstMs": 1795392000000,
+          "lastMs": 1795392000000,
+          "bars": 1
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "ADAUSDT",
+      "timeframe": "1h",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 43824,
+      "archiveCount": 83,
+      "zipBytes": 2019103,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/ADAUSDT/1h/ADAUSDT-1h-2021-11.zip",
+          "sha256": "bf88879dd2eb6e9fada19ef5ef858cecf2008cc5187d6d9e12b13b7ab3a1deb1",
+          "zipBytes": 33752,
+          "firstMs": 1635724800000,
+          "lastMs": 1638313200000,
+          "bars": 720
+        },
+        {
+          "key": "data/futures/um/daily/klines/ADAUSDT/1h/ADAUSDT-1h-2026-11-23.zip",
+          "sha256": "eb8d4c45dbdd6eabb060f7c57902757a462ce32e31d1a6e2151fb03a5aff4c90",
+          "zipBytes": 1384,
+          "firstMs": 1795392000000,
+          "lastMs": 1795474800000,
+          "bars": 24
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "ADAUSDT",
+      "timeframe": "30m",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 87648,
+      "archiveCount": 83,
+      "zipBytes": 3868731,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/ADAUSDT/30m/ADAUSDT-30m-2021-11.zip",
+          "sha256": "a39409749d68b124b4f6bab229e1567d25741a6dcb4f5a651dcd2c56ffda28f8",
+          "zipBytes": 65069,
+          "firstMs": 1635724800000,
+          "lastMs": 1638315000000,
+          "bars": 1440
+        },
+        {
+          "key": "data/futures/um/daily/klines/ADAUSDT/30m/ADAUSDT-30m-2026-11-23.zip",
+          "sha256": "3eca6baa1ffc3274416cd6fdef963e72bbf60e23416ab20490bcc67fb3e31736",
+          "zipBytes": 2373,
+          "firstMs": 1795392000000,
+          "lastMs": 1795476600000,
+          "bars": 48
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "ADAUSDT",
+      "timeframe": "4h",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 10956,
+      "archiveCount": 83,
+      "zipBytes": 565363,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/ADAUSDT/4h/ADAUSDT-4h-2021-11.zip",
+          "sha256": "a1b91262484c8a82a04c4b26b10b66a14c0d5bb51ac01ccbfae9cf1aec97792b",
+          "zipBytes": 9266,
+          "firstMs": 1635724800000,
+          "lastMs": 1638302400000,
+          "bars": 180
+        },
+        {
+          "key": "data/futures/um/daily/klines/ADAUSDT/4h/ADAUSDT-4h-2026-11-23.zip",
+          "sha256": "aa33f88623db4aa2219c781bf8dd4ade9332091727b52b385fe6045814efe1e0",
+          "zipBytes": 585,
+          "firstMs": 1795392000000,
+          "lastMs": 1795464000000,
+          "bars": 6
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "AVAXUSDT",
+      "timeframe": "15m",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 175296,
+      "archiveCount": 83,
+      "zipBytes": 7021826,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/AVAXUSDT/15m/AVAXUSDT-15m-2021-11.zip",
+          "sha256": "98edfbceb20b69893f36051fe63bf2cf17f3c4b67a2082bf1cca593d70f362b9",
+          "zipBytes": 122896,
+          "firstMs": 1635724800000,
+          "lastMs": 1638315900000,
+          "bars": 2880
+        },
+        {
+          "key": "data/futures/um/daily/klines/AVAXUSDT/15m/AVAXUSDT-15m-2026-11-23.zip",
+          "sha256": "2540229cf7cf937992e582ffdedfc452d699fecf42ed2849236a2cdfb7765cdb",
+          "zipBytes": 4046,
+          "firstMs": 1795392000000,
+          "lastMs": 1795477500000,
+          "bars": 96
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "AVAXUSDT",
+      "timeframe": "1d",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 1826,
+      "archiveCount": 83,
+      "zipBytes": 116865,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/AVAXUSDT/1d/AVAXUSDT-1d-2021-11.zip",
+          "sha256": "da22323987d848b71cc7cc3e6cea6d5568d9565f76d0826bb3dbeac33d67a621",
+          "zipBytes": 1782,
+          "firstMs": 1635724800000,
+          "lastMs": 1638230400000,
+          "bars": 30
+        },
+        {
+          "key": "data/futures/um/daily/klines/AVAXUSDT/1d/AVAXUSDT-1d-2026-11-23.zip",
+          "sha256": "6d77b4804e2d32656d5d06473cd34824dcb1cbcd22d4ffdc05eda0c2098875b1",
+          "zipBytes": 346,
+          "firstMs": 1795392000000,
+          "lastMs": 1795392000000,
+          "bars": 1
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "AVAXUSDT",
+      "timeframe": "1h",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 43824,
+      "archiveCount": 83,
+      "zipBytes": 1908680,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/AVAXUSDT/1h/AVAXUSDT-1h-2021-11.zip",
+          "sha256": "2420a21f5d0941aeb4eaa29e26d0b38085170c45b36651e17a6f47eb14fe53cc",
+          "zipBytes": 33086,
+          "firstMs": 1635724800000,
+          "lastMs": 1638313200000,
+          "bars": 720
+        },
+        {
+          "key": "data/futures/um/daily/klines/AVAXUSDT/1h/AVAXUSDT-1h-2026-11-23.zip",
+          "sha256": "26385b06571cddb55e716b97e8e9f8b5ceb0023df9cc65abf2c36cf2105d5c88",
+          "zipBytes": 1309,
+          "firstMs": 1795392000000,
+          "lastMs": 1795474800000,
+          "bars": 24
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "AVAXUSDT",
+      "timeframe": "30m",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 87648,
+      "archiveCount": 83,
+      "zipBytes": 3657289,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/AVAXUSDT/30m/AVAXUSDT-30m-2021-11.zip",
+          "sha256": "03493e920487e56d3c0010ae296d1a8fc019703a47c6c42f3fb66009f9070fb3",
+          "zipBytes": 63755,
+          "firstMs": 1635724800000,
+          "lastMs": 1638315000000,
+          "bars": 1440
+        },
+        {
+          "key": "data/futures/um/daily/klines/AVAXUSDT/30m/AVAXUSDT-30m-2026-11-23.zip",
+          "sha256": "342a76042f99ff7ca4f2c209d9fdecc0fb84ee52d433d4620983c22518cc1aa3",
+          "zipBytes": 2245,
+          "firstMs": 1795392000000,
+          "lastMs": 1795476600000,
+          "bars": 48
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "AVAXUSDT",
+      "timeframe": "4h",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 10956,
+      "archiveCount": 83,
+      "zipBytes": 537199,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/AVAXUSDT/4h/AVAXUSDT-4h-2021-11.zip",
+          "sha256": "ce75eb88c74a7a50638c5c06f961c0864d7671ecaed3514e41f7e782e9a73647",
+          "zipBytes": 9108,
+          "firstMs": 1635724800000,
+          "lastMs": 1638302400000,
+          "bars": 180
+        },
+        {
+          "key": "data/futures/um/daily/klines/AVAXUSDT/4h/AVAXUSDT-4h-2026-11-23.zip",
+          "sha256": "2556f72331de6ef184aaa75c43147c2cc2a033f4715efcfc9db13946a6e5cf63",
+          "zipBytes": 572,
+          "firstMs": 1795392000000,
+          "lastMs": 1795464000000,
+          "bars": 6
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "BNBUSDT",
+      "timeframe": "15m",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 175296,
+      "archiveCount": 83,
+      "zipBytes": 7754067,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/BNBUSDT/15m/BNBUSDT-15m-2021-11.zip",
+          "sha256": "7bd3b7c9b6f907049c0e5698d4ee46f7afe4e12b6ef8780b4e3ba3c8cef9aa96",
+          "zipBytes": 131202,
+          "firstMs": 1635724800000,
+          "lastMs": 1638315900000,
+          "bars": 2880
+        },
+        {
+          "key": "data/futures/um/daily/klines/BNBUSDT/15m/BNBUSDT-15m-2026-11-23.zip",
+          "sha256": "e26285045e2298b73678c8db3a900a1de90285639499ae5a2177ba03ea488ecd",
+          "zipBytes": 4615,
+          "firstMs": 1795392000000,
+          "lastMs": 1795477500000,
+          "bars": 96
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "BNBUSDT",
+      "timeframe": "1d",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 1826,
+      "archiveCount": 83,
+      "zipBytes": 125819,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/BNBUSDT/1d/BNBUSDT-1d-2021-11.zip",
+          "sha256": "13b7829fc41faac01bb98fc4f6d2efdd0b4c41f66f4be956b4ed25508ca4e896",
+          "zipBytes": 1897,
+          "firstMs": 1635724800000,
+          "lastMs": 1638230400000,
+          "bars": 30
+        },
+        {
+          "key": "data/futures/um/daily/klines/BNBUSDT/1d/BNBUSDT-1d-2026-11-23.zip",
+          "sha256": "1cfa1d342638157ffba36e32d2ac6c12ffdde97a0f55eddc1b41b2932de385bf",
+          "zipBytes": 350,
+          "firstMs": 1795392000000,
+          "lastMs": 1795392000000,
+          "bars": 1
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "BNBUSDT",
+      "timeframe": "1h",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 43824,
+      "archiveCount": 83,
+      "zipBytes": 2095038,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/BNBUSDT/1h/BNBUSDT-1h-2021-11.zip",
+          "sha256": "3c139e6f9372270408f6fb4030bfc80ac9c4aa013fa480cbbabcb2a4f9817fbf",
+          "zipBytes": 35132,
+          "firstMs": 1635724800000,
+          "lastMs": 1638313200000,
+          "bars": 720
+        },
+        {
+          "key": "data/futures/um/daily/klines/BNBUSDT/1h/BNBUSDT-1h-2026-11-23.zip",
+          "sha256": "e6da327376c40e380f876441a99d49a1ea7574c9e218c233552c6e4c25d2c0bf",
+          "zipBytes": 1433,
+          "firstMs": 1795392000000,
+          "lastMs": 1795474800000,
+          "bars": 24
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "BNBUSDT",
+      "timeframe": "30m",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 87648,
+      "archiveCount": 83,
+      "zipBytes": 4029570,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/BNBUSDT/30m/BNBUSDT-30m-2021-11.zip",
+          "sha256": "f77cf6480e2704640b60f14f2d32abbef0741ab74de33d0a820a2e61bc61ee5c",
+          "zipBytes": 67973,
+          "firstMs": 1635724800000,
+          "lastMs": 1638315000000,
+          "bars": 1440
+        },
+        {
+          "key": "data/futures/um/daily/klines/BNBUSDT/30m/BNBUSDT-30m-2026-11-23.zip",
+          "sha256": "0061ec806ae487014ef1829d48da497b0adc0a32d03e80d1c5d81f9b960732c9",
+          "zipBytes": 2527,
+          "firstMs": 1795392000000,
+          "lastMs": 1795476600000,
+          "bars": 48
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "BNBUSDT",
+      "timeframe": "4h",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 10956,
+      "archiveCount": 83,
+      "zipBytes": 587536,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/BNBUSDT/4h/BNBUSDT-4h-2021-11.zip",
+          "sha256": "c5885c246dac5c5a411a382bdc35ce0531eda4b43121c95ff62e2511538b1716",
+          "zipBytes": 9699,
+          "firstMs": 1635724800000,
+          "lastMs": 1638302400000,
+          "bars": 180
+        },
+        {
+          "key": "data/futures/um/daily/klines/BNBUSDT/4h/BNBUSDT-4h-2026-11-23.zip",
+          "sha256": "0ff7c296d27ecca3d55ba85fcb7e4a61c58b5f0a11d96cd3aaa3b3c16c008252",
+          "zipBytes": 608,
+          "firstMs": 1795392000000,
+          "lastMs": 1795464000000,
+          "bars": 6
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "DOGEUSDT",
+      "timeframe": "15m",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 175296,
+      "archiveCount": 83,
+      "zipBytes": 8121849,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/DOGEUSDT/15m/DOGEUSDT-15m-2021-11.zip",
+          "sha256": "857b586329c1c2475aaaddb27d23a747cc71be6235d7a985b4720903f568aab2",
+          "zipBytes": 133558,
+          "firstMs": 1635724800000,
+          "lastMs": 1638315900000,
+          "bars": 2880
+        },
+        {
+          "key": "data/futures/um/daily/klines/DOGEUSDT/15m/DOGEUSDT-15m-2026-11-23.zip",
+          "sha256": "8333c13b07bbaae0d660484ca139a61ef64d8d3a0d70b9f8acf26d85f01ef2a1",
+          "zipBytes": 4680,
+          "firstMs": 1795392000000,
+          "lastMs": 1795477500000,
+          "bars": 96
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "DOGEUSDT",
+      "timeframe": "1d",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 1826,
+      "archiveCount": 83,
+      "zipBytes": 128598,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/DOGEUSDT/1d/DOGEUSDT-1d-2021-11.zip",
+          "sha256": "25f9ee90980383b826f41e8db98708281d82ee6f72c8636e436eaf46edd01388",
+          "zipBytes": 1906,
+          "firstMs": 1635724800000,
+          "lastMs": 1638230400000,
+          "bars": 30
+        },
+        {
+          "key": "data/futures/um/daily/klines/DOGEUSDT/1d/DOGEUSDT-1d-2026-11-23.zip",
+          "sha256": "8da29796905cfde0169cf85952defb257e706e434b170fb8dc613645a6beadef",
+          "zipBytes": 354,
+          "firstMs": 1795392000000,
+          "lastMs": 1795392000000,
+          "bars": 1
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "DOGEUSDT",
+      "timeframe": "1h",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 43824,
+      "archiveCount": 83,
+      "zipBytes": 2183983,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/DOGEUSDT/1h/DOGEUSDT-1h-2021-11.zip",
+          "sha256": "eeef1ab8f468c214d36d4a7b2128b15142f884585f4a532e1540604cec390d61",
+          "zipBytes": 35761,
+          "firstMs": 1635724800000,
+          "lastMs": 1638313200000,
+          "bars": 720
+        },
+        {
+          "key": "data/futures/um/daily/klines/DOGEUSDT/1h/DOGEUSDT-1h-2026-11-23.zip",
+          "sha256": "3fb0a729910d2fd0ce1fb364ddee01d7498c8c3c9fad730268e5a87e3d0bea9c",
+          "zipBytes": 1467,
+          "firstMs": 1795392000000,
+          "lastMs": 1795474800000,
+          "bars": 24
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "DOGEUSDT",
+      "timeframe": "30m",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 87648,
+      "archiveCount": 83,
+      "zipBytes": 4209203,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/DOGEUSDT/30m/DOGEUSDT-30m-2021-11.zip",
+          "sha256": "5f663b353177ff67caf3969ae306330fbaa950825b7e189dcb993de6e3e32cd6",
+          "zipBytes": 69075,
+          "firstMs": 1635724800000,
+          "lastMs": 1638315000000,
+          "bars": 1440
+        },
+        {
+          "key": "data/futures/um/daily/klines/DOGEUSDT/30m/DOGEUSDT-30m-2026-11-23.zip",
+          "sha256": "865a51c1b7860a1d8b1fb201713a1922ced4f749fd112d30e7311e6e9b155a5e",
+          "zipBytes": 2588,
+          "firstMs": 1795392000000,
+          "lastMs": 1795476600000,
+          "bars": 48
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "DOGEUSDT",
+      "timeframe": "4h",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 10956,
+      "archiveCount": 83,
+      "zipBytes": 607500,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/DOGEUSDT/4h/DOGEUSDT-4h-2021-11.zip",
+          "sha256": "d5cf1dd6c90bbb6a98313d1c7a9ecbfe0f4118567f5c06f7448b8f0d2481f47e",
+          "zipBytes": 9779,
+          "firstMs": 1635724800000,
+          "lastMs": 1638302400000,
+          "bars": 180
+        },
+        {
+          "key": "data/futures/um/daily/klines/DOGEUSDT/4h/DOGEUSDT-4h-2026-11-23.zip",
+          "sha256": "95d918c41610eec9aea65579073f230a656b11b511bd637a18caae0ef0b821e1",
+          "zipBytes": 607,
+          "firstMs": 1795392000000,
+          "lastMs": 1795464000000,
+          "bars": 6
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "XRPUSDT",
+      "timeframe": "15m",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 175296,
+      "archiveCount": 83,
+      "zipBytes": 7962391,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/XRPUSDT/15m/XRPUSDT-15m-2021-11.zip",
+          "sha256": "406f0bcf7aadf1fad51a917d70a310cb197bff8dbd58d72ebac7c5023543a7b5",
+          "zipBytes": 131003,
+          "firstMs": 1635724800000,
+          "lastMs": 1638315900000,
+          "bars": 2880
+        },
+        {
+          "key": "data/futures/um/daily/klines/XRPUSDT/15m/XRPUSDT-15m-2026-11-23.zip",
+          "sha256": "0fcf65966f4055e77a5257d6dfa70e936be3272504e6dd8ae20b53b59defc06f",
+          "zipBytes": 4800,
+          "firstMs": 1795392000000,
+          "lastMs": 1795477500000,
+          "bars": 96
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "XRPUSDT",
+      "timeframe": "1d",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 1826,
+      "archiveCount": 83,
+      "zipBytes": 126720,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/XRPUSDT/1d/XRPUSDT-1d-2021-11.zip",
+          "sha256": "bfd907789d0b0ac44ec613cb80278f700dacf87f4ff1295dcb98593fa2111504",
+          "zipBytes": 1870,
+          "firstMs": 1635724800000,
+          "lastMs": 1638230400000,
+          "bars": 30
+        },
+        {
+          "key": "data/futures/um/daily/klines/XRPUSDT/1d/XRPUSDT-1d-2026-11-23.zip",
+          "sha256": "ba0709004ec1853005eeb354f2a72bc207a3210b04663d7036b3ec515e6cf5b9",
+          "zipBytes": 350,
+          "firstMs": 1795392000000,
+          "lastMs": 1795392000000,
+          "bars": 1
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "XRPUSDT",
+      "timeframe": "1h",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 43824,
+      "archiveCount": 83,
+      "zipBytes": 2150439,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/XRPUSDT/1h/XRPUSDT-1h-2021-11.zip",
+          "sha256": "5a9ed95a722819a9aacb1c842dced79f83045b6a046058d439b9573c07cce338",
+          "zipBytes": 35169,
+          "firstMs": 1635724800000,
+          "lastMs": 1638313200000,
+          "bars": 720
+        },
+        {
+          "key": "data/futures/um/daily/klines/XRPUSDT/1h/XRPUSDT-1h-2026-11-23.zip",
+          "sha256": "1cd7a3714dde6d32fffa6234667109f3fdb784a3c51f3983a443b6f414ac8e36",
+          "zipBytes": 1475,
+          "firstMs": 1795392000000,
+          "lastMs": 1795474800000,
+          "bars": 24
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "XRPUSDT",
+      "timeframe": "30m",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 87648,
+      "archiveCount": 83,
+      "zipBytes": 4134566,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/XRPUSDT/30m/XRPUSDT-30m-2021-11.zip",
+          "sha256": "6360545a1577825dbfddb755067cad8244ccd4e585a97cfd417bf3a2b16ef730",
+          "zipBytes": 67958,
+          "firstMs": 1635724800000,
+          "lastMs": 1638315000000,
+          "bars": 1440
+        },
+        {
+          "key": "data/futures/um/daily/klines/XRPUSDT/30m/XRPUSDT-30m-2026-11-23.zip",
+          "sha256": "5f339c3e142ad323daba7fcbc39f9bfac3e526de68ca29bd73ef0d4b59bf8896",
+          "zipBytes": 2606,
+          "firstMs": 1795392000000,
+          "lastMs": 1795476600000,
+          "bars": 48
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "XRPUSDT",
+      "timeframe": "4h",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 10956,
+      "archiveCount": 83,
+      "zipBytes": 599784,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/XRPUSDT/4h/XRPUSDT-4h-2021-11.zip",
+          "sha256": "f31d2cbcb58d6919e1c63e36d07e3b8c48916968e39c8c94d4e093999d07ec14",
+          "zipBytes": 9649,
+          "firstMs": 1635724800000,
+          "lastMs": 1638302400000,
+          "bars": 180
+        },
+        {
+          "key": "data/futures/um/daily/klines/XRPUSDT/4h/XRPUSDT-4h-2026-11-23.zip",
+          "sha256": "d6bb712a704f59d5e59ffdb697d0c877485eda41ce3187ca0faa04ac13778c70",
+          "zipBytes": 612,
+          "firstMs": 1795392000000,
+          "lastMs": 1795464000000,
+          "bars": 6
+        }
+      ]
+    }
+  ]
+}

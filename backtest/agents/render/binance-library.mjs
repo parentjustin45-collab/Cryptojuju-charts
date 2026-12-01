@@ -8,13 +8,22 @@ import {storageState} from './storage-policy.mjs';
 import {VERIFIED_INTERVALS} from '../research-batch.mjs';
 const INV=JSON.parse(await readFile(new URL('../../research/binance-five-year-inventory-2026-11-27.json',import.meta.url),'utf8'));
 export const PROTOCOL='CJ_BINANCE_UM_ARCHIVES_20261127_V1',TARGET=1280806;
+export const EXPANSION_PROTOCOL='CJ_BINANCE_UM_ARCHIVES_20261201_V1',EXPANSION_TARGET=1597750;
+const EXP=JSON.parse(await readFile(new URL('../../research/binance-expansion-inventory-2026-12-01.json',import.meta.url),'utf8'));
+function scope(protocol){
+ if(protocol===PROTOCOL)return {inventory:INV,target:TARGET,archives:1775};
+ insist(protocol===EXPANSION_PROTOCOL,'INVALID_BINANCE_PROTOCOL');
+ const expected=['ADAUSDT','AVAXUSDT','BNBUSDT','DOGEUSDT','XRPUSDT'];
+ insist(EXP.results.length===25&&new Set(EXP.results.map(r=>r.symbol+':'+r.timeframe)).size===25&&EXP.results.every(r=>expected.includes(r.symbol)&&['1d','4h','1h','30m','15m'].includes(r.timeframe)&&r.firstAvailableMs===Date.UTC(2021,10,24)&&r.endMs===Date.UTC(2026,10,24)&&r.samples.length===2&&r.samples.every(s=>/^[a-f0-9]{64}$/.test(s.sha256))),'EXPANSION_SCOPE_INVALID');
+ return {inventory:EXP,target:EXPANSION_TARGET,archives:2075};
+}
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const insist=(x,m)=>{if(!x)throw Error(m)};
 const MAX_ZIP=4*1024*1024,MAX_CSV=16*1024*1024;
 const ISO=x=>new Date(x).toISOString();
-export function planArchives(){
- const jobs=[];
- for(const r of [...INV.results].sort((a,b)=>['1d','4h','1h','30m','15m'].indexOf(a.timeframe)-['1d','4h','1h','30m','15m'].indexOf(b.timeframe)||a.symbol.localeCompare(b.symbol))){
+export function planArchives(protocol=PROTOCOL){
+ const {inventory,target,archives}=scope(protocol),jobs=[];
+ for(const r of [...inventory.results].sort((a,b)=>['1d','4h','1h','30m','15m'].indexOf(a.timeframe)-['1d','4h','1h','30m','15m'].indexOf(b.timeframe)||a.symbol.localeCompare(b.symbol))){
   insist(r.status==='INVENTORY_READY'&&!r.internalMissing.length,'INVENTORY_NOT_READY');
   const step=VERIFIED_INTERVALS[r.timeframe];let cursor=r.firstAvailableMs, count=0;
   while(cursor<r.endMs){
@@ -30,7 +39,7 @@ export function planArchives(){
   }
   insist(count===r.archiveCount,'ARCHIVE_COUNT_MISMATCH');
  }
- insist(jobs.length===1775&&jobs.reduce((n,x)=>n+x.bars,0)===TARGET&&new Set(jobs.map(x=>x.key)).size===1775,'INVENTORY_TOTAL_MISMATCH');
+ insist(jobs.length===archives&&jobs.reduce((n,x)=>n+x.bars,0)===target&&new Set(jobs.map(x=>x.key)).size===archives,'INVENTORY_TOTAL_MISMATCH');
  return jobs;
 }
 export function extractCsv(zip,filename){
@@ -81,12 +90,13 @@ export async function downloadArchive(j,fetchImpl=fetch){
  const {zip,digest}=await downloadArchiveBytes(j,fetchImpl);
  return {zip,digest,...parseArchive(j,zip,digest)};
 }
-export async function initBinance(db){
+export async function initBinance(db,protocol=PROTOCOL){
+ scope(protocol);
  await db.query("CREATE TABLE IF NOT EXISTS cj_binance_um_archive_queue (archive_key text PRIMARY KEY,protocol text NOT NULL,symbol text NOT NULL,timeframe text NOT NULL,start_ms bigint NOT NULL,end_ms bigint NOT NULL,bars integer NOT NULL,priority integer NOT NULL,status text NOT NULL DEFAULT 'PENDING',attempts integer NOT NULL DEFAULT 0,lease_token text,lease_until timestamptz,error text,updated_at timestamptz NOT NULL DEFAULT now())");
  await db.query("CREATE TABLE IF NOT EXISTS cj_binance_um_receipts (archive_key text PRIMARY KEY REFERENCES cj_binance_um_archive_queue(archive_key),zip_sha256 char(64) NOT NULL,sequence_sha256 char(64) NOT NULL,zip_bytes bytea NOT NULL,bars integer NOT NULL,verified_at timestamptz NOT NULL DEFAULT now())");
  await db.query("CREATE TABLE IF NOT EXISTS cj_binance_um_candles (symbol text NOT NULL,timeframe text NOT NULL,open_ms bigint NOT NULL,open_price double precision NOT NULL,high_price double precision NOT NULL,low_price double precision NOT NULL,close_price double precision NOT NULL,volume double precision NOT NULL,candle_sha256 char(64) NOT NULL,archive_key text NOT NULL REFERENCES cj_binance_um_receipts(archive_key),PRIMARY KEY(symbol,timeframe,open_ms),CHECK(open_price>0 AND close_price>0 AND low_price>0 AND volume>=0 AND high_price>=GREATEST(open_price,close_price) AND low_price<=LEAST(open_price,close_price)))");
- const jobs=planArchives();
- await db.query("INSERT INTO cj_binance_um_archive_queue(archive_key,protocol,symbol,timeframe,start_ms,end_ms,bars,priority) SELECT key,$2,symbol,timeframe,\"startMs\",\"endMs\",bars,priority FROM jsonb_to_recordset($1::jsonb) AS j(key text,symbol text,timeframe text,\"startMs\" bigint,\"endMs\" bigint,bars int,priority int) ON CONFLICT(archive_key) DO NOTHING",[JSON.stringify(jobs),PROTOCOL]);
+ const jobs=planArchives(protocol);
+ await db.query("INSERT INTO cj_binance_um_archive_queue(archive_key,protocol,symbol,timeframe,start_ms,end_ms,bars,priority) SELECT key,$2,symbol,timeframe,\"startMs\",\"endMs\",bars,priority FROM jsonb_to_recordset($1::jsonb) AS j(key text,symbol text,timeframe text,\"startMs\" bigint,\"endMs\" bigint,bars int,priority int) ON CONFLICT(archive_key) DO NOTHING",[JSON.stringify(jobs),protocol]);
  return new Map(jobs.map(x=>[x.key,x]));
 }
 async function persist(db,j,token,data){
@@ -109,15 +119,16 @@ async function persist(db,j,token,data){
   await c.query('COMMIT');
  }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
 }
-export async function runBinanceBatch(db,{limit=6,elapsedBudgetMs=20000,fetchImpl=fetch}={}){
+export async function runBinanceBatch(db,{limit=6,elapsedBudgetMs=20000,fetchImpl=fetch,protocol=PROTOCOL}={}){
+ const {target,archives}=scope(protocol);
  insist(Number.isInteger(limit)&&limit>=1&&limit<=6,'BAD_BATCH');
  if(process.memoryUsage().rss>350*1024*1024)return {status:'PAUSED_MEMORY'};
  const size=await db.query('SELECT pg_database_size(current_database())::bigint AS bytes');
  if(storageState(Number(size.rows[0]?.bytes)).warning)return {status:'PAUSED_STORAGE'};
- const jobs=await initBinance(db),start=Date.now(),results=[];
- await db.query("UPDATE cj_binance_um_archive_queue SET status='BLOCKED',error='FINAL_LEASE_EXPIRED',lease_token=NULL,lease_until=NULL WHERE protocol=$1 AND status='RUNNING' AND attempts>=5 AND lease_until<=now()",[PROTOCOL]);
+ const jobs=await initBinance(db,protocol),start=Date.now(),results=[];
+ await db.query("UPDATE cj_binance_um_archive_queue SET status='BLOCKED',error='FINAL_LEASE_EXPIRED',lease_token=NULL,lease_until=NULL WHERE protocol=$1 AND status='RUNNING' AND attempts>=5 AND lease_until<=now()",[protocol]);
  for(let i=0;i<limit&&(i===0||Date.now()-start<elapsedBudgetMs);i++){
-  const token=randomUUID(),q=await db.query("WITH next AS (SELECT archive_key FROM cj_binance_um_archive_queue WHERE protocol=$1 AND attempts<5 AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now())) ORDER BY attempts,priority FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE cj_binance_um_archive_queue j SET status='RUNNING',attempts=attempts+1,lease_token=$2,lease_until=now()+interval '10 minutes',updated_at=now() FROM next WHERE j.archive_key=next.archive_key RETURNING j.archive_key,j.bars,j.symbol,j.timeframe,j.start_ms,j.end_ms",[PROTOCOL,token]);
+  const token=randomUUID(),q=await db.query("WITH next AS (SELECT archive_key FROM cj_binance_um_archive_queue WHERE protocol=$1 AND attempts<5 AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now())) ORDER BY attempts,priority FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE cj_binance_um_archive_queue j SET status='RUNNING',attempts=attempts+1,lease_token=$2,lease_until=now()+interval '10 minutes',updated_at=now() FROM next WHERE j.archive_key=next.archive_key RETURNING j.archive_key,j.bars,j.symbol,j.timeframe,j.start_ms,j.end_ms",[protocol,token]);
   if(!q.rowCount)break;
   const x=q.rows[0],j=jobs.get(x.archive_key);
   try{
@@ -131,5 +142,13 @@ export async function runBinanceBatch(db,{limit=6,elapsedBudgetMs=20000,fetchImp
  }
  const counts=(await db.query("SELECT status,count(*)::int AS archives,sum(bars)::int AS bars FROM cj_binance_um_archive_queue WHERE protocol=$1 GROUP BY status",[PROTOCOL])).rows;
  const verified=counts.find(x=>x.status==='VERIFIED');
- return {status:'BINANCE_BATCH_COMPLETE',verifiedBars:verified?.bars??0,verifiedArchives:verified?.archives??0,targetBars:TARGET,targetArchives:1775,counts,results,noTrading:true};
+ return {status:'BINANCE_BATCH_COMPLETE',verifiedBars:verified?.bars??0,verifiedArchives:verified?.archives??0,targetBars:target,targetArchives:archives,counts,results,noTrading:true};
+}
+
+// Use the existing worker and idle slots. Do not re-download completed legacy jobs.
+export async function runBinanceExpansionBatch(db,opts={}){
+ const legacy=await db.query("SELECT count(*)::int AS n,coalesce(sum(bars),0)::int AS bars FROM cj_binance_um_archive_queue WHERE protocol=$1 AND status='VERIFIED'",[PROTOCOL]);
+ if(Number(legacy.rows[0]?.n)!==1775||Number(legacy.rows[0]?.bars)!==TARGET)return {status:'EXPANSION_WAIT_LEGACY'};
+ const r=await runBinanceBatch(db,{...opts,protocol:EXPANSION_PROTOCOL});
+ return {...r,protocol:EXPANSION_PROTOCOL};
 }
