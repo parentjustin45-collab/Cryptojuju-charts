@@ -14,10 +14,10 @@ import {chromium} from 'playwright';
 import {makeBitunixFetchPage} from './bitunix-adapter.mjs';
 import {normalizeCandles,publicQuality,STEP_MS} from './ohlc-parity-core.mjs';
 import {normalizeBitunixOpenEnvelope} from './ohlc-bitunix-open-envelope.mjs';
-const SYMBOL=process.env.CJ_SYMBOL||'BTCUSDT',TFS=['15m','1h','4h'],N=480;
+const SYMBOL=process.env.CJ_SYMBOL||'BTCUSDT',betaScope=process.env.CJ_AUDIT_SCOPE==='BETA_30M_DAILY',TFS=betaScope?['30m','1d']:['15m','1h','4h'],N=480;
 if(!['BTCUSDT','ETHUSDT','SOLUSDT'].includes(SYMBOL))throw Error('Unsupported audited symbol');
 const at=Date.now(),iso=t=>new Date(t).toISOString(),sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const result={protocol:'CJ_DEV_REAL_FRONTEND_DERIVED_OHLC_PARITY_V1',branch:'dev/v1.26.0',
+const result={protocol:'CJ_DEV_REAL_FRONTEND_DERIVED_OHLC_PARITY_V1',branch:betaScope?'dev/beta-audit-v1.26.0':'dev/v1.26.0',auditScope:betaScope?'BETA_30M_DAILY':'ORIGINAL',
  startedUTC:iso(at),symbol:SYMBOL,closedBarsEach:N,source:'Bitunix Futures LAST_PRICE',
  noTrading:true,mainUnchanged:true,
  independence:'Bitunix official REST and CryptoJuju proxy come from SAME EXCHANGE; no independent TradingView validation',
@@ -54,7 +54,7 @@ try{
   await sleep(120)}
  if(!up)throw Error('Could not start real development frontend');
  browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
- const ctx=await browser.newContext({viewport:{width:1440,height:900},serviceWorkers:'block'});
+ const ctx=await browser.newContext({viewport:{width:1440,height:900},locale:'fr-CA',timezoneId:'America/Toronto',serviceWorkers:'block'});
  const page=await ctx.newPage();page.on('pageerror',e=>result.errors.push('Browser page error '+String(e)));
  await page.route('**/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js',r=>
   r.fulfill({path:'node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.js',contentType:'text/javascript'}));
@@ -100,7 +100,7 @@ try{
   const reference=normalizeCandles(fetched.out,w,'BitunixOfficialREST');
   out.quality={original:publicQuality(raw),derived:publicQuality(derived),
    series:publicQuality(visibleSeries),reference:publicQuality(reference)};
-  const independent=normalizeBitunixOpenEnvelope(rawData,{intervalMs:step});
+  const independent=normalizeBitunixOpenEnvelope(rawData.filter(b=>b.time<open),{intervalMs:step});
   out.engine={status:independent.status,corrected:independent.changes.length,
    issues:independent.issues.slice(0,8)};
   const correctedByTime=new Map(independent.changes.map(c=>[c.time,c]));
@@ -151,9 +151,37 @@ try{
    out.issues.push({type:'DERIVED_OR_SERIES_NOT_CLEAN'});
   if(out.quality.original.missing||out.quality.reference.missing||out.quality.reference.duplicates)
    out.issues.push({type:'MISSING_OR_DUPLICATE_ORIGINAL'});
+  if(betaScope){
+   // Real chart history already fetched above; use the same cached raw input
+   // rather than issuing another 40-symbol scan on the live API.
+   try{
+    out.scanner=await page.evaluate(async({tf,symbol})=>{
+     const h=historyCache.get(symbol+'|'+tf);
+     if(!h)throw Error('Missing real cached Bitunix history');
+     const s=await cjValidatedScannerHistory(h,symbol,tf),cutoff=bucketTime(Math.floor(Date.now()/1000),tf);
+     const expected=cards[0].data.filter(b=>b.time<cutoff);
+     return {closed:s.length,identical:JSON.stringify(s)===JSON.stringify(expected),source:h.source,onlyClosed:s.every(b=>b.time<cutoff)};
+    },{tf,symbol:SYMBOL});
+    if(!out.scanner.identical||!out.scanner.onlyClosed||out.scanner.closed<N)out.issues.push({type:'SCANNER_PARITY',details:out.scanner});
+   }catch(e){out.issues.push({type:'SCANNER_VALIDATION_ERROR',message:String(e.message)});}
+  }
   out.status=out.issues.length?'FAIL':'PASS_DERIVED_WITH_RAW_PROVENANCE';
   console.log('TF '+JSON.stringify({tf,status:out.status,quality:out.quality,audit:out.audit,
    frontend:out.frontend,issues:out.issues}).slice(0,14000));
+ }
+ if(betaScope&&SYMBOL==='BTCUSDT'){
+  try{
+   // Only one public ticker request through the existing restricted proxy;
+   // validate real payload using the actual scanner parser.
+   result.ticker=await page.evaluate(async()=>{
+    const target='https://fapi.bitunix.com/api/v1/futures/market/tickers';
+    const url=CRYPTOJUJU_API+'/api/bitunix/proxy?url='+encodeURIComponent(target);
+    const rows=parse24Rows(await fetchJson(url,12000),'Bitunix');
+    return {source:'Bitunix',count:rows.length,selected:rows.filter(r=>['BTCUSDT','ETHUSDT','SOLUSDT'].includes(r.symbol))};
+   });
+   if(result.ticker.selected.length!==3)result.errors.push('Missing real Bitunix ticker rows for BTC/ETH/SOL');
+  }catch(e){result.errors.push('TICKER '+String(e.message));}
+  console.log('BETA_TICKER '+JSON.stringify(result.ticker??{status:'ERROR'}));
  }
  await ctx.close();
 }catch(e){result.errors.push('FATAL: '+String(e?.stack??e))}
@@ -166,7 +194,7 @@ finally{
  console.log('SUMMARY '+JSON.stringify({status:result.status,frames:result.timeframes.map(x=>({
   tf:x.tf,status:x.status,historyLength:x.frontend?.historyLength,
   rawInvalid:x.quality?.reference?.invalid,derivedInvalid:x.quality?.derived?.invalid,
-  corrections:x.audit?.correctedClosedBars,audit:x.audit,issues:x.issues
+  corrections:x.audit?.correctedClosedBars,audit:x.audit,scanner:x.scanner,issues:x.issues
  })),errors:result.errors}).slice(0,15000));
  try{await browser?.close()}catch{}
  try{server?.kill()}catch{}
