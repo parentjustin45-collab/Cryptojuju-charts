@@ -12,7 +12,7 @@ const steps={'1m':60,'5m':300,'15m':900,'30m':1800,'1h':3600,'2h':7200,'4h':1440
 const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
 async function check(name,fn){try{const details=await fn();report.checks.push({name,status:'PASS',details});}catch(e){report.checks.push({name,status:'FAIL',error:String(e.message).slice(0,500)});}}
 async function context(viewport,mobile=false){
- const ctx=await browser.newContext({viewport,isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'});
+ const ctx=await browser.newContext({viewport,isMobile:mobile,hasTouch:mobile,locale:'fr-CA',timezoneId:'America/Toronto',serviceWorkers:'block'});
  await ctx.routeWebSocket('**/*',ws=>{ws.onMessage(()=>{});});
  await ctx.route('**/*',async r=>{
   const u=new URL(r.request().url());
@@ -30,7 +30,7 @@ async function context(viewport,mobile=false){
   if(x.pathname.includes('tickers')||x.pathname.includes('ticker/24hr'))return r.fulfill({status:200,headers,body:JSON.stringify({data:[]})});
   return r.fulfill({status:200,headers,body:JSON.stringify({ok:true,data:[]})});
  });
- const page=await ctx.newPage();page.on('pageerror',e=>report.pageErrors.push({mobile,message:String(e).slice(0,400)}));
+ const page=await ctx.newPage();page.on('pageerror',e=>report.pageErrors.push({mobile,message:String(e).slice(0,400),stack:String(e.stack||'').slice(0,1500)}));
  await page.goto(base+'/index.html',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>typeof cards!=='undefined'&&cards.length===4&&cards.every(c=>c.data.length>0),null,{timeout:40000});
  return {ctx,page};
