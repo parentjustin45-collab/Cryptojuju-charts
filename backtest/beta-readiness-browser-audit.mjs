@@ -7,6 +7,7 @@ import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 const html=await readFile('index.html','utf8'),hash=createHash('sha256').update(html).digest('hex');
 const chart=await readFile('node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.js');
+const cipherFiles=new Map(await Promise.all(['cj-cipher-beta-input.mjs','cj-cipher-wavetrend-v1.mjs'].map(async n=>['/backtest/agents/'+n,await readFile('backtest/agents/'+n,'utf8')])));
 const base='http://beta-audit.local',report={protocol:'CJ_BETA_UI_AUDIT_V1',indexSha256:hash,fixtureOnly:true,liveAcceptance:false,checks:[],pageErrors:[],externalRequestsIntercepted:0};
 const steps={'1m':60,'5m':300,'15m':900,'30m':1800,'1h':3600,'2h':7200,'4h':14400,'6h':21600,'12h':43200,'1d':86400,'1w':604800};
 const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
@@ -16,6 +17,7 @@ async function context(viewport,mobile=false){
  await ctx.routeWebSocket('**/*',ws=>{ws.onMessage(()=>{});});
  await ctx.route('**/*',async r=>{
   const u=new URL(r.request().url());
+  if(u.origin===base&&cipherFiles.has(u.pathname))return r.fulfill({body:cipherFiles.get(u.pathname),contentType:'text/javascript'});
   if(u.origin===base&&u.pathname==='/index.html')return r.fulfill({body:html,contentType:'text/html'});
   if(u.pathname.endsWith('lightweight-charts.standalone.production.js'))return r.fulfill({body:chart,contentType:'text/javascript'});
   report.externalRequestsIntercepted++;
@@ -63,6 +65,44 @@ try{
    await card.locator('.tf').selectOption(tf);
    await page.waitForFunction(tf=>cards[0].interval===tf&&cards[0].cjHistoryQuality&&cards[0].data.length>0,tf);
    const quality=await page.evaluate(()=>({quality:cards[0].cjHistoryQuality.status,count:cards[0].data.length}));assert.equal(quality.quality,'CLEAN_RAW');return quality;
+  });
+  await check(label+' Cipher original pane on five verified timeframes',async()=>{
+   await card.locator('.indBtn').click();await card.locator('input[data-x="cipher"]').check();await card.locator('.indBtn').click();
+   const results=[];
+   for(const tf of ['15m','30m','1h','4h','1d']){
+    await card.locator('.tf').selectOption(tf);
+    await page.waitForFunction(tf=>cards[0].interval===tf&&cards[0].cjCipherRows?.length>=480,tf,{timeout:15000});
+    const v=await page.evaluate(async()=>{
+     const o=cards[0],m=await import('./backtest/agents/cj-cipher-wavetrend-v1.mjs');
+     const cutoff=bucketTime(Math.floor(Date.now()/1000),o.interval),closed=o.data.filter(b=>b.time<cutoff),rows=o.cjCipherRows;
+     const expected=m.calculateCjCipherWaveTrend(closed);
+     const dots=o.cipherSeries.wt2.markers(),values=o.cipherSeries.wt1.data();
+     return {tf:o.interval,rows:rows.length,identical:JSON.stringify(rows)===JSON.stringify(expected),green:dots.filter(d=>d.color==='#39ff88').length,red:dots.filter(d=>d.color==='#ff5c78').length,dots:dots.length,expectedDots:expected.filter(x=>x.dotColor).length,closedOnly:dots.every(d=>d.time<cutoff),aligned:values.length===o.data.length&&values.every((v,i)=>v.time===o.data[i].time),visible:o.el.querySelector('.cipherPane').getBoundingClientRect().height>0};
+    });
+    assert.equal(v.tf,tf);assert.ok(v.identical&&v.closedOnly&&v.aligned&&v.visible);assert.ok(v.green>0&&v.red>0);assert.equal(v.dots,v.expectedDots);results.push(v);
+   }
+   return results;
+  });
+  await check(label+' Cipher intrabar and rollover evidence',async()=>{
+   await card.locator('.tf').selectOption('15m');
+   await page.waitForFunction(()=>cards[0].interval==='15m'&&cards[0].cjCipherRows?.length>=480);
+   const pre=await page.evaluate(()=>{
+    const o=cards[0];stopLive(o);const before=JSON.stringify(o.cjCipherRows),bar=o.data.at(-1),oldClose=bar.close;
+    bar.close=oldClose+.2;renderCipher(o);const intrabarUnchanged=JSON.stringify(o.cjCipherRows)===before;bar.close=oldClose;
+    const now=Date.now;window.cjTestRestoreClock=()=>{Date.now=now};Date.now=()=> (bar.time+intervalSeconds(o.interval))*1000+1000;
+    renderCipher(o);return {intrabarUnchanged,waiting:JSON.stringify(o.cjCipherRows)===before,oldRows:o.cjCipherRows.length,target:bar.time};
+   });
+   assert.ok(pre.intrabarUnchanged&&pre.waiting);
+   try{
+    await page.waitForFunction(t=>cards[0].cjCipherRows?.at(-1)?.time===t,pre.target,{timeout:15000});
+    const after=await page.evaluate(()=>({rows:cards[0].cjCipherRows.length,through:cards[0].cjCipherVerified.at(-1).time}));
+    assert.equal(after.rows,pre.oldRows+1);assert.equal(after.through,pre.target);return {...pre,...after};
+   }finally{await page.evaluate(()=>window.cjTestRestoreClock?.());}
+  });
+  await check(label+' Cipher toggle cleanup',async()=>{
+   await card.locator('.indBtn').click();await card.locator('input[data-x="cipher"]').uncheck();await card.locator('.indBtn').click();
+   assert.ok(await page.evaluate(()=>!cards[0].cipherCh&&!cards[0].cjCipherRows.length));
+   assert.ok(!(await card.locator('.cipherPane').isVisible()));
   });
   await check(label+' fullscreen toggle',async()=>{
    await card.locator('.fs').click();assert.ok(await card.evaluate(e=>e.classList.contains('fullscreen')));
