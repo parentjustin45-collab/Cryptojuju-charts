@@ -84,7 +84,7 @@ export async function initializeMissionQueue(db,plan){
  await db.query("CREATE TABLE IF NOT EXISTS cj_segment_stream_missions(plan_sha char(64) NOT NULL,id char(64) NOT NULL,priority int NOT NULL,status text NOT NULL DEFAULT 'PENDING',attempts int NOT NULL DEFAULT 0,lease_token text,lease_until timestamptz,claimed_slot timestamptz,report text,report_sha char(64),error text,PRIMARY KEY(plan_sha,id),UNIQUE(plan_sha,claimed_slot))");
  for(const j of plan.jobs)await db.query("INSERT INTO cj_segment_stream_missions(plan_sha,id,priority) VALUES($1,$2,$3) ON CONFLICT(plan_sha,id) DO NOTHING",[plan.hash,j.id,j.priority]);
 }
-export async function claimMission(pool,plan,slot){
+export async function claimMission(pool,plan,slot,verifiedNextId=null){
  const db=await pool.connect();
  try{
   await db.query('BEGIN');
@@ -93,7 +93,7 @@ export async function claimMission(pool,plan,slot){
   await db.query("UPDATE cj_segment_stream_missions SET status='BLOCKED',error='FINAL_LEASE_EXPIRED',lease_token=NULL,lease_until=NULL WHERE plan_sha=$1 AND status='RUNNING' AND attempts>=3 AND lease_until<=now()",[plan.hash]);
   const held=await db.query("SELECT 1 FROM cj_segment_stream_missions WHERE plan_sha=$1 AND (claimed_slot=$2 OR (status='RUNNING' AND lease_until>now())) LIMIT 1",[plan.hash,slot]);
   if(held.rowCount){await db.query('COMMIT');return null;}
-  const token=randomUUID(),q=await db.query("WITH next AS (SELECT id FROM cj_segment_stream_missions WHERE plan_sha=$1 AND attempts<3 AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now())) AND (NOT $4::boolean OR NOT EXISTS (SELECT 1 FROM cj_segment_stream_missions earlier WHERE earlier.plan_sha=$1 AND earlier.priority<cj_segment_stream_missions.priority AND earlier.status<>'COMPLETED')) ORDER BY priority FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE cj_segment_stream_missions j SET status='RUNNING',attempts=attempts+1,lease_token=$2,lease_until=now()+interval '15 minutes',claimed_slot=$3 FROM next WHERE j.plan_sha=$1 AND j.id=next.id RETURNING trim(j.id) AS id,j.attempts",[plan.hash,token,slot,plan.sequential===true]);
+  const token=randomUUID(),q=await db.query("WITH next AS (SELECT id FROM cj_segment_stream_missions WHERE plan_sha=$1 AND attempts<3 AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now())) AND (NOT $4::boolean OR (id=$5 AND NOT EXISTS (SELECT 1 FROM cj_segment_stream_missions earlier WHERE earlier.plan_sha=$1 AND earlier.priority<cj_segment_stream_missions.priority AND earlier.status<>'COMPLETED'))) ORDER BY priority FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE cj_segment_stream_missions j SET status='RUNNING',attempts=attempts+1,lease_token=$2,lease_until=now()+interval '15 minutes',claimed_slot=$3 FROM next WHERE j.plan_sha=$1 AND j.id=next.id RETURNING trim(j.id) AS id,j.attempts",[plan.hash,token,slot,plan.sequential===true,verifiedNextId]);
   await db.query('COMMIT');
   if(!q.rowCount)return null;
   const j=plan.jobs.find(x=>x.id===q.rows[0].id);need(j,'MISSION_UNKNOWN_ID');return {...j,token,attempts:q.rows[0].attempts};
@@ -154,6 +154,7 @@ export async function runSegmentMissionTick(pool,now,{env=process.env,completed=
  if(process.memoryUsage().rss>=220*1048576)return {status:'MISSION_PAUSED_MEMORY',paidCalls:0};
  const q=await pool.query('SELECT pg_database_size(current_database())::bigint AS bytes');
  if(storageState(Number(q.rows[0]?.bytes),storageBudget(env)).warning)return {status:'MISSION_PAUSED_STORAGE',paidCalls:0};
+ let verifiedNextId=null;
  if(plan.sequential){
   // All preceding stages must remain verifiable; never advance past a failed stage.
   const existing=await pool.query("SELECT trim(id) AS id,status FROM cj_segment_stream_missions WHERE plan_sha=$1 ORDER BY priority",[plan.hash]);
@@ -162,12 +163,12 @@ export async function runSegmentMissionTick(pool,now,{env=process.env,completed=
   if(plan.jobs.some(j=>states.get(j.id)==='BLOCKED'))return {status:'MISSION_SEQUENCE_BLOCKED',paidCalls:0};
   await verifyCompletedLongPilot(pool,longProof);
   for(const j of plan.jobs){
-   if(states.get(j.id)!=='COMPLETED')break;
+   if(states.get(j.id)!=='COMPLETED'){verifiedNextId=j.id;break;}
    await verifyCompletedLongPilot(pool,{planSha:plan.hash,missionId:j.id,archiveId:j.expectedArchiveId,timeframe:j.timeframe});
   }
  }else if(plan.jobs.some(j=>j.timeframe==='4h'))await verifyCompletedDailyPilot(pool,priorProof);
  await initializeMissionQueue(pool,plan);
- const job=await claimMission(pool,plan,slot);
+ const job=await claimMission(pool,plan,slot,verifiedNextId);
  if(!job)return {status:'MISSION_NO_DUE_WORK',paidCalls:0};
  let result;try{result=await executeMission(pool,job,env);}catch(e){result={status:/^[A-Z0-9_]+$/.test(e.message)?e.message:'MISSION_EXECUTION_BLOCKED'};}
  return finishMission(pool,plan,job,result);
