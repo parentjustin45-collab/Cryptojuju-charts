@@ -1,0 +1,43 @@
+name: Beta hosted anonymous access acceptance
+on:
+  push:
+    branches: [dev/beta-audit-v1.26.0]
+    paths: ['.github/workflows/beta-hosted-access-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  hosted-access:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Check external TLS, redirect and access boundaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://cryptojuju-charts-beta.onrender.com
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          check() {
+            path="$1"; expected="$2"
+            code=$(curl --silent --show-error --max-time 90 --proto '=https' --tlsv1.2 -D "$tmp/headers" -o "$tmp/body" -w '%{http_code}' "$base$path")
+            echo "CJ_BETA_HOSTED path=$path status=$code expected=$expected"
+            test "$code" = "$expected"
+            if [ "$expected" = 401 ]; then
+              grep -qi '^www-authenticate: Basic' "$tmp/headers"
+              grep -qi '^cache-control:.*no-store' "$tmp/headers"
+              grep -qi '^strict-transport-security:' "$tmp/headers"
+              grep -qi '^content-security-policy:.*frame-ancestors' "$tmp/headers"
+              python -c 'import json,sys; assert json.load(open(sys.argv[1])) == {"error":"AUTH_REQUIRED"}' "$tmp/body"
+            fi
+          }
+          check /healthz 200
+          python -c 'import json,sys; assert json.load(open(sys.argv[1])) == {"status":"online"}' "$tmp/body"
+          for path in / /index.html /assets/lightweight-charts.js /backtest/agents/cj-cipher-beta-input.mjs /backtest/agents/cj-cipher-wavetrend-v1.mjs /api/beta/health /api/bitunix/proxy /api/agents/status /CRYPTOJUJU_MASTER_PROGRESS.md; do
+            check "$path" 401
+          done
+          code=$(curl --silent --show-error --max-time 20 -D "$tmp/httpheaders" -o /dev/null -w '%{http_code}' http://cryptojuju-charts-beta.onrender.com/)
+          echo "CJ_BETA_HOSTED http_redirect=$code"
+          case "$code" in 301|302|307|308) ;; *) exit 1;; esac
+          grep -qi '^location: https://cryptojuju-charts-beta.onrender.com/' "$tmp/httpheaders"
+          echo 'CJ_BETA_HOSTED_ANONYMOUS_PASS'
