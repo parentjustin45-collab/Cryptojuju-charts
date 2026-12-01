@@ -71,3 +71,11 @@ export async function preflightExpansion({db,fetchImpl=fetch}){
  const candidates=a.map(planCandidate),expectedNewBars=candidates.flatMap(c=>c.targets).filter(t=>t.status==='AWAITING_DOUBLE_READ').reduce((n,t)=>n+t.expectedBars,0);
  return {status:capacity.warning?'PAUSED_STORAGE':!baseComplete?'BASELINE_NOT_COMPLETE':!closedLoop?'WAITING_LEVEL55_REAL_CYCLE':'PREFLIGHT_READY_FOR_ADMISSION_REVIEW',existingSymbols:FIVE_CRYPTO_SYMBOLS,baselineArchivedPairs:baseKeys.size,metadataSha256:sha(a),candidates,expectedNewBars,capacity,closedLoop,noHistoryWrites:true,noTrading:true};
 }
+
+// Frozen live metadata, 2026-12-01. Never extend before listing.
+export const MAX_HISTORY_YEARS=5;
+export const OLDER_EXPANSION_RANGE=Object.freeze({startMs:Date.UTC(2021,10,24),endMs:RANGE.startMs});
+export const EXPANSION_LISTING_MS=Date.UTC(2024,5,26,12);
+export function olderExpansionAllowed(symbol,timeframe,start,end){
+ const step=INTERVALS[timeframe];return CANDIDATES.includes(symbol)&&Number.isSafeInteger(step)&&Number.isSafeInteger(start)&&Number.isSafeInteger(end)&&start%step===0&&end%step===0&&start<end&&start>=Math.max(OLDER_EXPANSION_RANGE.startMs,Math.ceil(EXPANSION_LISTING_MS/step)*step+3*step)&&end<=OLDER_EXPANSION_RANGE.endMs;
+}

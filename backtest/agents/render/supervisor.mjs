@@ -432,7 +432,7 @@ export async function main(){
         }
       }
       if(r.completed.some(x=>x.agent==='diagnostics') && process.env.CJ_OLDER_HISTORY_ENABLED==='1'){
-        try{console.log('CJ_OLDER_HISTORY '+JSON.stringify(await runOlderHistoryBatch(db)));}
+        try{const report=await runOlderHistoryBatch(db);console.log('CJ_OLDER_HISTORY '+JSON.stringify(report));if(process.env.CJ_BITUNIX_OLDER_EXPANSION_ENABLED==='1'&&report.status==='OLDER_HISTORY_BATCH_COMPLETE'&&report.attempted===0)console.log('CJ_BITUNIX_OLDER_EXPANSION '+JSON.stringify(await runExpansionBatch(db,{older:true,limit:3})));}
         catch(e){console.error('CJ_OLDER_HISTORY_ERROR '+String(e?.message??e).slice(0,180));}
       }
       if(r.completed.some(x=>x.agent==='diagnostics') && process.env.CJ_AUTONOMOUS_EXPERIMENTS_ENABLED==='1'){
@@ -620,7 +620,7 @@ export async function main(){
   }
   if(process.env.CJ_OLDER_HISTORY_ENABLED==='1'&&!busy){
     busy=true;
-    try{console.log('CJ_OLDER_HISTORY_BOOTSTRAP '+JSON.stringify(await runOlderHistoryBatch(db,{limit:3})));}
+    try{const report=await runOlderHistoryBatch(db,{limit:3});console.log('CJ_OLDER_HISTORY_BOOTSTRAP '+JSON.stringify(report));if(process.env.CJ_BITUNIX_OLDER_EXPANSION_ENABLED==='1'&&report.status==='OLDER_HISTORY_BATCH_COMPLETE'&&report.attempted===0)console.log('CJ_BITUNIX_OLDER_EXPANSION '+JSON.stringify(await runExpansionBatch(db,{older:true,limit:3})));}
     catch(e){console.error('CJ_OLDER_HISTORY_ERROR '+String(e?.message??e).slice(0,180));}
     finally{busy=false;}
   }

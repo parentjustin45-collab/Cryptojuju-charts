@@ -1,0 +1,26 @@
+name: Bitunix older expansion isolated gate
+on:
+  push:
+    branches: [dev/bitunix-five-year-expansion]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check backtest/agents/render/supervisor.mjs
+      - run: node --test backtest/agents/render/level6-expansion-plan.test.mjs backtest/agents/render/level6-expansion-worker.test.mjs backtest/agents/render/bitunix-older-expansion.test.mjs backtest/agents/render-runtime.test.mjs
+  source-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node backtest/agents/render/bitunix-older-expansion-probe.mjs
