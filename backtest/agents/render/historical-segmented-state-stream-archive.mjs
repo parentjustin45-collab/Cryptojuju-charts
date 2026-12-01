@@ -23,7 +23,7 @@ async function read(db,id,optional=false){
  const report=JSON.parse(raw);return verifyArchive(row,encodeVerifiedReport(report,id,{maxBytes:MAX_BYTES}));
 }
 const scope=(r,p)=>Object.entries(base(p)).every(([k,v])=>r[k]===v);
-async function verifyIndex(db,p,guard){
+export async function verifyIndex(db,p,guard=()=>need(process.memoryUsage().rss<240*1048576,'STREAM_DETAIL_MEMORY')){
  const id=identity(p,'INDEX'),r=await read(db,id,true);if(!r)return null;
  need(scope(r,p)&&r.kind==='INDEX'&&r.sequenceSha256===p.segment.sequenceSha256,'STREAM_DETAIL_INDEX_SCOPE');
  for(const ch of CHANNELS){
