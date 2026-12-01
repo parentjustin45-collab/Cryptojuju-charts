@@ -1725,14 +1725,14 @@ async function fetchMarket24(){
  market24Cache.loading=(async()=>{
   const wanted=new Set(WATCHLIST.filter(chartableSymbol).map(x=>x.symbol));
   const jobs=[
-   ['Bitunix','https://proxy.cors.sh/https://fapi.bitunix.com/api/v1/futures/market/tickers'],
+   ['Bitunix',CRYPTOJUJU_API+'/api/bitunix/proxy?url='+encodeURIComponent('https://fapi.bitunix.com/api/v1/futures/market/tickers')],
    ['Bitget','https://api.bitget.com/api/v2/mix/market/tickers?productType=USDT-FUTURES'],
    ['OKX','https://www.okx.com/api/v5/market/tickers?instType=SWAP'],
    ['Binance','https://fapi.binance.com/fapi/v1/ticker/24hr']
   ];
   let merged=new Map();
   for(const [name,url] of jobs){
-   try{const rows=parse24Rows(await fetchJson(url,6500),name);for(const r of rows){let sym=r.symbol.replace(/USDT.*$/,'USDT');if(wanted.has(sym)&&!merged.has(sym))merged.set(sym,{...r,symbol:sym,source:name})}}catch(e){}
+   try{const rows=parse24Rows(await fetchJson(url,name==='Bitunix'?12000:6500),name);for(const r of rows){let sym=r.symbol.replace(/USDT.*$/,'USDT');if(wanted.has(sym)&&!merged.has(sym))merged.set(sym,{...r,symbol:sym,source:name})}}catch(e){}
    if(merged.size>=Math.min(500,wanted.size))break;
   }
   market24Cache.rows=[...merged.values()];market24Cache.at=Date.now();return market24Cache.rows;
@@ -1894,7 +1894,7 @@ function initScanner(o){
    meta.textContent=`${a.length} analysé(s) • ${Object.keys(frames).find(k=>frames[k]===o.interval)||o.interval} • Bitunix • bougies fermées • ${scanExcluded} exclu(s) • Vector + Momentum + Z-Score + EMA21`;
    list.innerHTML=a.map(x=>`<button class="scanRow signal" data-s="${x.symbol}"><span><span class="scanSym">${x.symbol.replace(/USDT$/,'')}</span><br><span class="scanScore">24h ${x.pct>0?'+':''}${x.pct.toFixed(2)}%</span></span><span class="scanPrice">${fmt(x.last)}</span><span class="scanSig ${x.side.toLowerCase().replace('neutre','neutral')}">${x.side} ${x.score>0?'+':''}${x.score}<br><span class="scanDelta ${x.delta===0?'flat':((x.side==='LONG'&&x.delta>0)?'confirmLong':(x.side==='SHORT'&&x.delta<0)?'confirmShort':'weaken')}">${'Δ '+(x.delta>0?'+':'')+x.delta}</span><span class="scanExplain">${x.explain?`V ${x.explain.vector>0?'+':''}${x.explain.vector} · M ${x.explain.momentum>0?'+':''}${x.explain.momentum} · Z ${x.explain.zscore>0?'+':''}${x.explain.zscore} · E ${x.explain.ema21>0?'+':''}${x.explain.ema21}`:''}</span><span class="scanWhy ${x.side.toLowerCase().replace('neutre','neutral')}">${x.explain?scannerWhy(x):''}</span></span></button>`).join('')||'<div class="watchEmpty">Aucun signal analysé</div>';
   }else{
-   let a=rows.filter(x=>!term||x.symbol.toLowerCase().includes(term)).sort((a,b)=>desc?b.pct-a.pct:a.pct-b.pct);meta.textContent=`${a.length} token(s) • variation 24 h réelle • ${desc?'gagnants → pertes':'pertes → gagnants'}`;list.innerHTML=a.map(x=>`<button class="scanRow" data-s="${x.symbol}"><span class="scanSym">${x.symbol.replace(/USDT$/,'')}</span><span class="scanPrice">${fmt(x.last)}</span><span class="scanPct ${x.pct>0?'up':x.pct<0?'down':'flat'}">${x.pct>0?'+':''}${x.pct.toFixed(2)}%</span></button>`).join('')||'<div class="watchEmpty">Aucune donnée 24 h disponible</div>';
+   let a=rows.filter(x=>!term||x.symbol.toLowerCase().includes(term)).sort((a,b)=>desc?b.pct-a.pct:a.pct-b.pct);meta.textContent=`${a.length} token(s) • variation 24 h réelle • ${desc?'gagnants → pertes':'pertes → gagnants'}`;list.innerHTML=a.map(x=>`<button class="scanRow" data-s="${x.symbol}"><span><span class="scanSym">${x.symbol.replace(/USDT$/,'')}</span><br><span class="scanScore">${x.source}</span></span><span class="scanPrice">${fmt(x.last)}</span><span class="scanPct ${x.pct>0?'up':x.pct<0?'down':'flat'}">${x.pct>0?'+':''}${x.pct.toFixed(2)}%</span></button>`).join('')||'<div class="watchEmpty">Aucune donnée 24 h disponible</div>';
   }
   list.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>choose(b.dataset.s));
  }
@@ -2040,8 +2040,7 @@ async function load(o){stopLive(o);o.cjHistoryRaw=null;o.cjHistoryQuality=null;o
  o.cjHistoryRaw=prep.raw;o.cjHistoryQuality=prep;
  if(prep.status==="BLOCKED")throw Error("OHLC BITUNIX BLOQUÉ : "+prep.issues.length+
   " anomalie(s) non vérifiée(s) dans les chandelles historiques");
- o.data=prep.data;if(o.data.length)applyDisplayPricePrecision(o,o.data.at(-1).close);o.cs.setData(o.data);try{o.ch.priceScale("right").applyOptions({autoScale:true,scaleMargins:{top:.08,bottom:.08}})}catch(_){}renderIndicators(o);o.ch.timeScale().fitContent();requestAnimationFrame(()=>{try{o.ch.priceScale("right").applyOptions({autoScale:true,scaleMargins:{top:.08,bottom:.08}})}catch(_){}syncAxisGeometry(o);if(o.frankCh)syncLogicalRange(o.ch,o.frankCh,o);if(o.momCh)syncLogicalRange(o.ch,o.momCh,o);if(o.zCh)syncLogicalRange(o.ch,o.zCh,o)});o.historySource=h.source;o.historyFetchedAt=Date.now();const sameSource=String(h.source||"").startsWith("Bitunix");o.el.querySelector(".feed").textContent=`${o.data.length} chandelle(s) • SOURCE: ${h.source}${historyCache.has(key)?" • cache TF":""}${sameSource?" • LIVE compatible":" • historique seulement"}`;if(prep.audited)o.el.querySelector(".feed").textContent+=" • OHLC "+prep.status+
- " ("+prep.corrected.length+" dérivée(s))";
+ o.data=prep.data;if(o.data.length)applyDisplayPricePrecision(o,o.data.at(-1).close);o.cs.setData(o.data);try{o.ch.priceScale("right").applyOptions({autoScale:true,scaleMargins:{top:.08,bottom:.08}})}catch(_){}renderIndicators(o);o.ch.timeScale().fitContent();requestAnimationFrame(()=>{try{o.ch.priceScale("right").applyOptions({autoScale:true,scaleMargins:{top:.08,bottom:.08}})}catch(_){}syncAxisGeometry(o);if(o.frankCh)syncLogicalRange(o.ch,o.frankCh,o);if(o.momCh)syncLogicalRange(o.ch,o.momCh,o);if(o.zCh)syncLogicalRange(o.ch,o.zCh,o)});o.historySource=h.source;o.historyFetchedAt=Date.now();const sameSource=String(h.source||"").startsWith("Bitunix");o.el.querySelector(".feed").textContent=`${o.data.length} chandelle(s) • SOURCE: ${h.source}${historyCache.has(key)?" • cache TF":""}${sameSource?" • LIVE compatible":" • historique seulement"}`;o.el.querySelector(".feed").textContent+=" • OHLC "+prep.status+(prep.audited?" ("+prep.corrected.length+" dérivée(s))":" • non validé pour la bêta");
  if(o.data.length)updateLastUI(o,o.data.at(-1),false)}catch(e){if(loadToken!==o.loadToken)return;console.error(e);o.data=[];o.historySource="";o.cs.setData([]);refreshExperimentalWatch(o);o.el.querySelector(".feed").textContent=e.message}if(loadToken!==o.loadToken)return;startLive(o,s,f);startCountdown(o)}
 /* V1.22.1 P2 — scanner boundary.
    Scanner calculations and UI behavior are not changed. */
