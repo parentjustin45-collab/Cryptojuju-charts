@@ -1,0 +1,38 @@
+name: Beta targeted real Bitunix audit
+on:
+  push:
+    branches: [dev/beta-audit-v1.26.0]
+    paths:
+      - '.github/workflows/beta-real-bitunix-audit.yml'
+      - 'backtest/ohlc-frontend-derived-parity-audit.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  real-bitunix:
+    if: github.ref == 'refs/heads/dev/beta-audit-v1.26.0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        symbol: [BTCUSDT, ETHUSDT, SOLUSDT]
+    env:
+      CJ_SYMBOL: ${{ matrix.symbol }}
+      CJ_AUDIT_SCOPE: BETA_30M_DAILY
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test backtest/ohlc-parity-core.test.mjs
+      - run: npm install --no-save --no-package-lock playwright@1.56.1 lightweight-charts@4.2.2
+      - run: npx playwright install chromium --only-shell
+      - run: node backtest/ohlc-frontend-derived-parity-audit.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: beta-real-bitunix-${{ matrix.symbol }}
+          path: cj-derived-frontend-parity-report.json
+          retention-days: 30
