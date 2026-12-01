@@ -27,7 +27,7 @@ async function context(viewport,mobile=false){
    const data=Array.from({length:200},(_,i)=>{const t=last-(199-i)*step,v=100+Math.sin(t/step/7)*4;return {time:t*1000,open:v,high:v+2,low:v-2,close:v+.1,volume:1000};});
    return r.fulfill({status:200,headers,body:JSON.stringify({code:0,data})});
   }
-  if(x.pathname.includes('tickers')||x.pathname.includes('ticker/24hr'))return r.fulfill({status:200,headers,body:JSON.stringify({data:[]})});
+  if(x.pathname.includes('tickers')||x.pathname.includes('ticker/24hr'))return r.fulfill({status:200,headers,body:JSON.stringify({data:x.hostname==='fapi.bitunix.com'?[{symbol:'BTCUSDT',lastPrice:105,open:100},{symbol:'ETHUSDT',lastPrice:103,open:100}]:x.hostname==='api.bitget.com'?[{symbol:'SOLUSDT',lastPrice:102,open:100,change24h:0.02}]:[]})});
   return r.fulfill({status:200,headers,body:JSON.stringify({ok:true,data:[]})});
  });
  const page=await ctx.newPage();page.on('pageerror',e=>report.pageErrors.push({mobile,message:String(e).slice(0,400),stack:String(e.stack||'').slice(0,1500)}));
@@ -62,7 +62,7 @@ try{
   for(const tf of ['30m','1d'])await check(label+' timeframe '+tf,async()=>{
    await card.locator('.tf').selectOption(tf);
    await page.waitForFunction(tf=>cards[0].interval===tf&&cards[0].cjHistoryQuality&&cards[0].data.length>0,tf);
-   return page.evaluate(()=>({quality:cards[0].cjHistoryQuality.status,count:cards[0].data.length}));
+   const quality=await page.evaluate(()=>({quality:cards[0].cjHistoryQuality.status,count:cards[0].data.length}));assert.equal(quality.quality,'CLEAN_RAW');return quality;
   });
   await check(label+' fullscreen toggle',async()=>{
    await card.locator('.fs').click();assert.ok(await card.evaluate(e=>e.classList.contains('fullscreen')));
@@ -70,7 +70,14 @@ try{
   });
   await check(label+' scanner open',async()=>{
    await card.locator('.scanBtn').click();assert.ok(await card.locator('.scanDrawer').isVisible());
-   await card.locator('.scanBtn').click();
+   await card.locator('.scanList [data-s="BTCUSDT"]').waitFor({state:'visible'});
+   assert.match(await card.locator('.scanList [data-s="BTCUSDT"]').innerText(),/Bitunix/);
+   await card.locator('.scanMode').click();
+   await page.waitForFunction(()=>cards[0].el.querySelectorAll('.scanList .scanRow.signal').length===2,null,{timeout:15000});
+   const result=await card.locator('.scanList .scanRow.signal').evaluateAll(es=>es.map(e=>e.dataset.s).sort());
+   assert.deepEqual(result,['BTCUSDT','ETHUSDT']);
+   assert.match(await card.locator('.scanMeta').innerText(),/bougies fermées.*1 exclu/);
+   await card.locator('.scanBtn').click();return result;
   });
   await ctx.close();
  }
