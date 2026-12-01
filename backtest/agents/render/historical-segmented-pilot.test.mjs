@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';import {gzipSync,gunzipSync} from 'node:z
 import {auditPlan,VERSION as AUDIT} from './historical-integrity-audit.mjs';
 import {marketPlan} from './historical-segmented-input.mjs';
 import {historicalTargetFor} from './historical-period.mjs';
-import {prepareSegmentMissionPlan,runSegmentMissionTick,verifyCompletedDailyPilot,VERSION} from './historical-segmented-missions.mjs';
+import {prepareSegmentMissionPlan,runSegmentMissionTick,verifyCompletedDailyPilot,verifyCompletedLongPilot,VERSION} from './historical-segmented-missions.mjs';
 import {verifyCachedStreamReport,streamArchiveIdentity} from './historical-segmented-stream-archive.mjs';
 import {buildAuditedSegmentManifest} from './historical-segmented-input.mjs';
 const sha=x=>createHash('sha256').update(x).digest('hex'),symbol='BTCUSDT',timeframe='1d';
