@@ -22,8 +22,18 @@ export async function hostedOperatorAcceptance({accounts,host,until,fetchImpl=fe
    if(i<4)await sleep(3000);
   }
   need(ready,'HOSTED_HEALTH');
-  const page=await request('/');
-  need(page.status===200&&page.headers.get('content-security-policy')?.includes("frame-ancestors 'none'")&&(await page.text()).includes('const CRYPTOJUJU_API=location.origin;'),'AUTH_HTML');
+  // Render may route healthz to the previous instance during rollout.
+  // The ephemeral account can authenticate only on this new instance.
+  let authenticated=false,authStatus=0;
+  for(let i=0;i<8;i++){
+   const page=await request('/');authStatus=page.status;
+   if(page.status===200){authenticated=page.headers.get('content-security-policy')?.includes("frame-ancestors 'none'")&&(await page.text()).includes('const CRYPTOJUJU_API=location.origin;');break;}
+   await page.arrayBuffer();
+   if(![401,502,503].includes(authStatus))break;
+   if(i<7)await sleep(3000);
+  }
+  proof.authStatus=authStatus;
+  need(authenticated,'AUTH_HTML');
   for(const p of ['/assets/lightweight-charts.js','/backtest/agents/cj-cipher-beta-input.mjs','/backtest/agents/cj-cipher-wavetrend-v1.mjs']){const a=await request(p);need(a.status===200&&a.headers.get('content-type')?.includes('javascript'),'AUTH_ASSETS');await a.arrayBuffer();}
   for(const p of ['/api/agents/status','/CRYPTOJUJU_MASTER_PROGRESS.md','/.git/config'])need((await request(p)).status===404,'AUTH_SCOPE');
   need((await request(target('kline',{symbol:'XRPUSDT',interval:'15m',endTime:String(clock()),limit:'200',type:'LAST_PRICE'}))).status===403,'AUTH_SCOPE');
