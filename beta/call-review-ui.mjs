@@ -1,5 +1,6 @@
 import {VERSION,INDICATORS,validateReview,selectedCandle} from './call-review-contract.mjs';
-const KEY='cryptojuju.beta.call-review.drafts.v1';
+const KEY='cryptojuju.beta.call-review.drafts.v1',SENT='cryptojuju.beta.call-review.confirmed.v1';
+const readSent=()=>{const a=JSON.parse(localStorage.getItem(SENT)||'[]');if(!Array.isArray(a)||a.length>1000)throw Error('RECEIPT_STORAGE_INVALID');return a};
 const make=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e};
 const read=()=>{const a=JSON.parse(localStorage.getItem(KEY)||'[]');if(!Array.isArray(a)||a.length>100)throw Error('DRAFT_STORAGE_INVALID');return a};
 export function initCallReview(cards,buildSha256){
@@ -16,7 +17,7 @@ export function initCallReview(cards,buildSha256){
   dockButton.textContent=dock==='top'?'↓ Déplacer':'↑ Déplacer';
  }
  window.addEventListener('resize',positionPicker);window.visualViewport?.addEventListener('resize',positionPicker);
- const title=make('h3','🎯 Évaluation des calls'),scopeText=make('p'),note=make('p','Brouillon local sur cet appareil. Pas encore envoyé à PostgreSQL ni aux agents. Évite les informations personnelles.');d.append(title,scopeText,note);
+ const title=make('h3','🎯 Évaluation des calls'),scopeText=make('p'),note=make('p','Chaque correction est sauvegardée localement avant envoi. Les reçus PostgreSQL confirment la réception, pas la validation par un agent. Évite les informations personnelles.');d.append(title,scopeText,note);
  function select(label,values){const l=make('label',label),s=make('select');s.setAttribute('aria-label',label);for(const [v,n] of values){const op=make('option',n);op.value=v;s.append(op)}l.append(s);d.append(l);return s;}
  const indicator=select('Indicateur',Object.entries(INDICATORS)),direction=select('Direction',[['LONG','LONG / haussier'],['SHORT','SHORT / baissier']]),rating=select('Évaluation',[['excellent','Excellent'],['early','Trop tôt'],['late','Trop tard'],['wrong','Mauvais call'],['move','Déplacer le call'],['missing','Call manquant']]);
  const times=make('p'),msg=make('p');msg.setAttribute('role','status');
@@ -36,18 +37,45 @@ export function initCallReview(cards,buildSha256){
  const originalButton=button('Choisir original',()=>choose('original')),desiredButton=button('Choisir souhaité',()=>choose('desired'));d.append(originalButton,desiredButton,times);
  const label=make('label','Commentaire (facultatif)'),comment=make('textarea');comment.maxLength=500;label.append(comment);d.append(label);
  const output=make('textarea');output.readOnly=true;output.hidden=true;output.rows=5;output.setAttribute('aria-label','Export JSON des brouillons');
- d.append(button('Enregistrer brouillon',()=>{try{
+ let syncing=false;
+ const counts=()=>{try{note.textContent=read().length+' en attente • '+readSent().length+' reçues par PostgreSQL (sur cet appareil). Évite les informations personnelles.';}catch{note.textContent='Stockage local illisible : exporte ou sauvegarde avant toute intervention.';}};
+ async function sync(records){
+  if(syncing)return;syncing=true;syncButton.disabled=true;saveButton.disabled=true;
+  let sent=0,failed=0;
+  try{
+   for(const raw of records.slice(0,30)){
+    try{
+     const record=validateReview(raw),canonical=JSON.stringify(record),bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical)),hash=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+     const reply=await fetch('/api/beta/call-review',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:canonical,signal:AbortSignal.timeout(12000)});
+     if(!reply.ok)throw Error('HTTP '+reply.status);
+     const receipt=await reply.json();
+     if(receipt.stored!==true||receipt.id!==record.id||receipt.payloadSha256!==hash||!['PENDING_REVIEW','VERIFIED','REJECTED'].includes(receipt.status))throw Error('RECEIPT_INVALID');
+     // Preserve a local copy and receipt first. Never remove an unconfirmed draft.
+     const archive=readSent(),existing=archive.find(x=>x.record?.id===record.id);
+     if(existing&&JSON.stringify(existing.record)!==canonical)throw Error('LOCAL_CONFLICT');
+     if(!existing){if(archive.length>=1000)throw Error('LOCAL_ARCHIVE_LIMIT');archive.push({record,receipt});localStorage.setItem(SENT,JSON.stringify(archive));}
+     const pending=read();localStorage.setItem(KEY,JSON.stringify(pending.filter(x=>x.id!==record.id||JSON.stringify(validateReview(x))!==canonical)));sent++;
+    }catch(e){failed++;msg.textContent='Non confirmé : '+e.message+'. Brouillon conservé.';if(/HTTP (429|503|502)|Timeout|fetch/i.test(e.message))break;}
+   }
+   msg.textContent=sent+' correction(s) reçue(s) par PostgreSQL. '+read().length+' en attente'+(failed?' — réessaie les brouillons non confirmés.':'.');
+  }catch(e){msg.textContent='Synchronisation interrompue : '+e.message+'. Brouillons conservés.';}
+  finally{syncing=false;syncButton.disabled=false;saveButton.disabled=false;counts();}
+ }
+ const saveButton=button('Enregistrer brouillon',()=>{try{
   if(!current())throw Error('Marché changé — recommence');
   const record=validateReview({protocol:VERSION,id:crypto.randomUUID(),buildSha256,exchange:'BITUNIX',symbol:scope.symbol,timeframe:scope.timeframe,indicator:indicator.value,indicatorVersion:INDICATORS[indicator.value],direction:direction.value,rating:rating.value,original,desired,createdAt:Date.now(),comment:comment.value});
-  const list=read();if(list.length>=100)throw Error('Limite de 100 brouillons — exporte avant de continuer');
-  list.push(record);localStorage.setItem(KEY,JSON.stringify(list));msg.textContent='Brouillon enregistré localement ('+list.length+'). Non transmis aux agents.';original=desired=null;comment.value='';update();
- }catch(e){msg.textContent='Non enregistré : '+e.message;}}),button('Afficher export JSON',()=>{try{output.value=JSON.stringify(read(),null,2);output.hidden=false;output.focus();output.select();}catch(e){msg.textContent=e.message}}),button('Fermer',()=>{d.hidden=true;pick.hidden=true;picking=null;}),msg,output);
+  const list=read();if(list.length>=100)throw Error('Limite de 100 brouillons — synchronise ou exporte avant de continuer');
+  list.push(record);localStorage.setItem(KEY,JSON.stringify(list));msg.textContent='Brouillon enregistré localement. Transmission en cours…';original=desired=null;comment.value='';update();counts();void sync([record]);
+ }catch(e){msg.textContent='Non enregistré : '+e.message;}});
+ const syncButton=button('Synchroniser les brouillons',()=>{try{void sync(read());}catch(e){msg.textContent=e.message;}});
+ d.append(saveButton,syncButton,button('Afficher export JSON',()=>{try{output.value=JSON.stringify([...readSent().map(x=>x.record),...read()],null,2);output.hidden=false;output.focus();output.select();}catch(e){msg.textContent=e.message}}),button('Fermer',()=>{d.hidden=true;pick.hidden=true;picking=null;}),msg,output);
+
  rating.onchange=()=>{if(rating.value==='missing')original=null;if(!['early','late','move','missing'].includes(rating.value))desired=null;update()};
  const pickSelect=make('select');pickSelect.setAttribute('aria-label','Heure de la chandelle fermée');pickSelect.style.maxWidth='100%';pickSelect.addEventListener('change',()=>{if(pickSelect.value&&picking)acceptTime(Number(pickSelect.value))});
  const dockButton=button('↓ Déplacer',()=>{dock=dock==='top'?'bottom':'top';positionPicker()});dockButton.setAttribute('aria-label','Déplacer le sélecteur');
  const pickControls=make('div');pickControls.className='cjReviewPickControls';pickControls.append(pickSelect,dockButton,button('Annuler',()=>{picking=null;pick.hidden=true;d.hidden=false}));pick.append(make('span'),pickControls);
  for(const o of cards){
-  const trigger=button('🎯',()=>{panel=o;scope={symbol:o.el.querySelector('.sym').value,timeframe:o.interval,loadToken:o.loadToken};original=desired=null;comment.value='';msg.textContent='';output.hidden=true;scopeText.textContent=scope.symbol+' • '+scope.timeframe+' • Bitunix';d.hidden=false;update();});
+  const trigger=button('🎯',()=>{panel=o;scope={symbol:o.el.querySelector('.sym').value,timeframe:o.interval,loadToken:o.loadToken};original=desired=null;comment.value='';msg.textContent='';output.hidden=true;scopeText.textContent=scope.symbol+' • '+scope.timeframe+' • Bitunix';d.hidden=false;update();counts();});
   trigger.className='cjReviewButton';trigger.title='Évaluer un call';trigger.setAttribute('aria-label','Évaluer un call');o.el.querySelector('.toolbar').append(trigger);
   o.ch.subscribeClick(p=>{if(picking&&panel===o&&typeof p.time==='number')acceptTime(p.time);});
  }

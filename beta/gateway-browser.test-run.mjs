@@ -1,11 +1,15 @@
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {once} from 'node:events';
 import {createBetaServer,newInvite,parseAccounts} from './gateway.mjs';
 const invite=newInvite(),accounts=parseAccounts(JSON.stringify({tester:invite.sha256}));
 const steps={'15m':900,'30m':1800,'1h':3600,'4h':14400,'1d':86400};
-let upstream=0,attempts=0;
-const server=await createBetaServer({accounts,requireHttps:false,fetchImpl:async url=>{
+let upstream=0,attempts=0,reviewAvailable=false,reviewCalls=0;const seen=new Map();
+const server=await createBetaServer({accounts,requireHttps:false,reviewSecret:'a'.repeat(64),reviewFetch:async(url,opts)=>{
+ assert.equal(url,'https://cryptojuju-api.onrender.com/internal/beta/call-review');assert.equal(opts.headers.authorization,'Bearer '+'a'.repeat(64));const {actor,record}=JSON.parse(opts.body);assert.equal(actor,'tester');reviewCalls++;if(!reviewAvailable)return new Response('{}',{status:503});
+ const duplicate=seen.has(record.id);seen.set(record.id,record);return Response.json({stored:true,id:record.id,payloadSha256:createHash('sha256').update(JSON.stringify(record)).digest('hex'),status:'PENDING_REVIEW',receivedAt:new Date().toISOString(),duplicate},{status:duplicate?200:201});
+},fetchImpl:async url=>{
  upstream++;const u=new URL(url),tf=u.searchParams.get('interval'),step=steps[tf]||900,end=Number(u.searchParams.get('endTime'))||Date.now(),last=Math.floor(end/1000/step)*step;
  const data=Array.from({length:200},(_,i)=>{const time=last-(199-i)*step,v=100+Math.sin(time/step/7)*4;return {time:time*1000,open:v,high:v+2,low:v-2,close:v+.1,volume:1000};});
  return new Response(JSON.stringify({code:0,data}),{headers:{'content-type':'application/json'}});
@@ -57,6 +61,7 @@ try{
 
  await picker.selectOption({index:3});
  await page.getByRole('button',{name:'Enregistrer brouillon'}).click();
+ await page.waitForFunction(()=>!document.querySelector('.cjReviewDialog button:disabled')||[...document.querySelectorAll('.cjReviewDialog button')].find(b=>b.textContent==='Synchroniser les brouillons')?.disabled===false);
  const draft=await page.evaluate(()=>JSON.parse(localStorage.getItem('cryptojuju.beta.call-review.drafts.v1')||'[]'));
  assert.equal(draft.length,1);assert.equal(draft[0].status,'PENDING_REVIEW');assert.ok(draft[0].original&&draft[0].desired===null);
  await page.getByRole('button',{name:'Afficher export JSON'}).click();
@@ -71,10 +76,22 @@ try{
  await page.getByRole('button',{name:'Déplacer le sélecteur'}).click();
  await picker.selectOption({index:5});
  await page.getByRole('button',{name:'Enregistrer brouillon'}).click();
+ await page.waitForFunction(()=>!document.querySelector('.cjReviewDialog button:disabled')||[...document.querySelectorAll('.cjReviewDialog button')].find(b=>b.textContent==='Synchroniser les brouillons')?.disabled===false);
  const moved=await page.evaluate(()=>JSON.parse(localStorage.getItem('cryptojuju.beta.call-review.drafts.v1')));
  assert.equal(moved.length,2);assert.equal(moved[1].rating,'late');assert.equal(moved[1].original.time-moved[1].desired.time,1800);
  await page.getByRole('button',{name:'Fermer',exact:true}).click();
  console.log('CJ_CALL_REVIEW_TWO_CANDLES '+JSON.stringify({count:moved.length,delta:1800,localOnly:true}));
+ reviewAvailable=true;
+ await page.locator('#grid .card').first().locator('.cjReviewButton').click();
+ await page.getByRole('button',{name:'Synchroniser les brouillons'}).click();
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem('cryptojuju.beta.call-review.drafts.v1')||'[]').length===0);
+ const synced=await page.evaluate(()=>JSON.parse(localStorage.getItem('cryptojuju.beta.call-review.confirmed.v1')||'[]'));
+ assert.equal(synced.length,2);assert.equal(seen.size,2);assert.equal(reviewCalls,4);assert.deepEqual(synced.map(x=>x.record.id),moved.map(x=>x.id));assert.ok(synced.every(x=>x.receipt.stored));
+ await page.getByRole('button',{name:'Afficher export JSON'}).click();
+ assert.equal(JSON.parse(await page.getByLabel('Export JSON des brouillons').inputValue()).length,2);
+ await page.getByRole('button',{name:'Fermer',exact:true}).click();
+ console.log('CJ_CALL_REVIEW_SYNC_FIXTURE '+JSON.stringify({synced:2,retainedOnFailure:true,exportPreserved:true,actorServerBound:true}));
+
 
  console.log('CJ_CALL_REVIEW_DRAFT_FIXTURE '+JSON.stringify({count:draft.length,status:draft[0].status,localOnly:true}));
  assert.equal(attempts,4);assert.equal(upstream,3);assert.deepEqual(errors,[]);assert.deepEqual(external,[]);console.log('CJ_PRIVATE_BETA_BROWSER '+JSON.stringify({status:'PASS',...state,cipher:true,upstream,attempts,externalHttp:external.length,pageErrors:errors.length}));

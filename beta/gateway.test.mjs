@@ -77,3 +77,19 @@ test('revocation and rotation reject old credentials, all-path quotas and safe o
   map.delete('tester');assert.equal((await get(next.token)).status,401);
  }finally{await new Promise(r=>server.close(r));}
 });
+
+test('review POST strictly same origin, bounded and actor bound; no database credentials',async()=>{
+ const server=await createBetaServer({accounts,requireHttps:false,reviewSecret:'a'.repeat(64),reviewFetch:async()=>{throw Error('must not forward invalid request')}});
+ server.listen(0,'127.0.0.1');await once(server,'listening');const base='http://127.0.0.1:'+server.address().port;
+ const post=(headers={},body='{}')=>fetch(base+'/api/beta/call-review',{method:'POST',headers:{'content-type':'application/json',...headers},body});
+ try{
+  assert.equal((await post()).status,401);
+  const authorization=auth('alpha',a.token);
+  assert.equal((await post({authorization})).status,403);
+  assert.equal((await post({authorization,origin:'https://evil.example'})).status,403);
+  assert.equal((await post({authorization,origin:base,'sec-fetch-site':'cross-site'})).status,403);
+  assert.equal((await post({authorization,origin:base},'x'.repeat(9000))).status,413);
+  assert.equal((await post({authorization,origin:base})).status,400);
+  assert.equal((await fetch(base+'/internal/beta/call-review',{method:'POST',headers:{authorization}})).status,405);
+ }finally{await new Promise(r=>server.close(r));}
+});

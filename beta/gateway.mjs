@@ -5,6 +5,8 @@ import {createHash,timingSafeEqual,randomBytes} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {dirname,resolve} from 'node:path';
+import {validateReview} from './call-review-contract.mjs';
+const REVIEW_TARGET='https://cryptojuju-api.onrender.com/internal/beta/call-review';
 
 const ROOT=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const SYMBOLS=['BTCUSDT','ETHUSDT','SOLUSDT'],FRAMES=['15m','30m','1h','4h','1d'];
@@ -126,11 +128,13 @@ const assetPaths=new Map([
  ['/backtest/agents/cj-cipher-wavetrend-v1.mjs','backtest/agents/cj-cipher-wavetrend-v1.mjs'],
  ['/assets/lightweight-charts.js','beta/node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.js']
 ]);
-export async function createBetaServer({accounts,fetchImpl=globalThis.fetch,root=ROOT,clock=Date.now,globalLimit=1500,accountLimit=240,requireHttps=true,edgeMode='direct',publicHost=null,tls=null,allRequestLimit=600}={}){
+export async function createBetaServer({accounts,fetchImpl=globalThis.fetch,root=ROOT,clock=Date.now,globalLimit=1500,accountLimit=240,requireHttps=true,edgeMode='direct',publicHost=null,tls=null,allRequestLimit=600,reviewSecret='',reviewFetch=globalThis.fetch}={}){
  if(!(accounts instanceof Map)||!accounts.size)throw Error('BETA_ACCOUNTS_REQUIRED');
  if(!['direct','render'].includes(edgeMode)||edgeMode==='render'&&(!requireHttps||!publicHost||!/^([a-z0-9][a-z0-9-]{0,62})\.onrender\.com$/.test(publicHost)||publicHost==='cryptojuju-api.onrender.com'))throw Error('BETA_EDGE_CONFIG_INVALID');
  if(requireHttps&&edgeMode==='direct'&&!tls)throw Error('BETA_TLS_REQUIRED');
- const {html,csp}=prepareBetaHtml(await readFile(resolve(root,'index.html'),'utf8'));
+ const original=await readFile(resolve(root,'index.html'),'utf8');
+ const {html,csp}=prepareBetaHtml(original),buildSha256=createHash('sha256').update(original).digest('hex');
+ const reviewEnabled=/^[a-f0-9]{64}$/.test(reviewSecret),reviewBusy=new Set();
  const assets=new Map(await Promise.all([...assetPaths].map(async ([url,path])=>[url,await readFile(resolve(root,path))])));
  const quota=new Map(),allQuota=new Map(),busy=new Map();let totalBusy=0,global={start:0,n:0},failed={start:0,n:0};
  function tick(bucket,limit){const now=clock();if(now-bucket.start>=60000||now<bucket.start){bucket.start=now;bucket.n=0;}return ++bucket.n<=limit;}
@@ -150,12 +154,32 @@ export async function createBetaServer({accounts,fetchImpl=globalThis.fetch,root
    if(requireHttps)res.setHeader('Strict-Transport-Security','max-age=31536000');
    const id=authenticate(req.headers.authorization,accounts);
    if(!id){if(!tick(failed,120))return error(429,'AUTH_RATE_LIMIT');res.setHeader('WWW-Authenticate','Basic realm="CryptoJuju private beta", charset="UTF-8"');return error(401,'AUTH_REQUIRED');}
-   if(req.method!=='GET')return error(405,'METHOD_NOT_ALLOWED');
+   if(req.method!=='GET'&&!(req.method==='POST'&&req.url==='/api/beta/call-review'))return error(405,'METHOD_NOT_ALLOWED');
    let all=allQuota.get(id);if(!all){all={start:clock(),n:0};allQuota.set(id,all);}
    if(!tick(all,allRequestLimit)){res.setHeader('Retry-After','60');return error(429,'ACCOUNT_RATE_LIMIT');}
    if(req.headers.origin&&req.headers.origin!==(requireHttps?'https://':'http://')+req.headers.host)return error(403,'ORIGIN_BLOCKED');
    const u=new URL(req.url,'http://beta.invalid');
    if(u.origin!=='http://beta.invalid')return error(400,'INVALID_PATH');
+   if(req.method==='POST'){
+    if(!reviewEnabled)return error(503,'REVIEW_STORE_NOT_READY');
+    const origin=(requireHttps?'https://':'http://')+req.headers.host;
+    if(req.headers.origin!==origin||(req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin'))return error(403,'REVIEW_ORIGIN_BLOCKED');
+    if(!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(req.headers['content-type']||''))return error(415,'REVIEW_JSON_REQUIRED');
+    const length=Number(req.headers['content-length']);if(!Number.isSafeInteger(length)||length<1||length>8192||req.headers['transfer-encoding'])return error(413,'REVIEW_BODY_LIMIT');
+    if(reviewBusy.has(id)||reviewBusy.size>=2)return error(429,'REVIEW_BUSY');
+    reviewBusy.add(id);
+    const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),8000);
+    try{
+     const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>8192)return error(413,'REVIEW_BODY_LIMIT');chunks.push(chunk);}
+     let record;try{record=validateReview(JSON.parse(Buffer.concat(chunks).toString('utf8')),clock());if(record.buildSha256!==buildSha256)throw Error('BUILD');}catch{return error(400,'REVIEW_INVALID');}
+     const hash=createHash('sha256').update(JSON.stringify(record)).digest('hex');
+     const upstream=await reviewFetch(REVIEW_TARGET,{method:'POST',redirect:'error',headers:{authorization:'Bearer '+reviewSecret,'content-type':'application/json',accept:'application/json'},body:JSON.stringify({actor:id,record}),signal:ctrl.signal});
+     if(![200,201].includes(upstream.status))return error([400,409,429,503].includes(upstream.status)?upstream.status:503,'REVIEW_NOT_CONFIRMED');
+     const r=await upstream.json();
+     if(r.stored!==true||r.id!==record.id||r.payloadSha256!==hash||!['PENDING_REVIEW','VERIFIED','REJECTED'].includes(r.status)||typeof r.duplicate!=='boolean'||!Number.isFinite(Date.parse(r.receivedAt)))return error(502,'REVIEW_RECEIPT_INVALID');
+     return send(upstream.status,JSON.stringify({stored:true,id:r.id,payloadSha256:r.payloadSha256,status:r.status,receivedAt:r.receivedAt,duplicate:r.duplicate}));
+    }catch{return error(503,'REVIEW_NOT_CONFIRMED');}finally{clearTimeout(timer);reviewBusy.delete(id);}
+   }
    if(u.pathname==='/'||u.pathname==='/index.html')return send(200,html,'text/html; charset=utf-8');
    if(assets.has(u.pathname))return send(200,assets.get(u.pathname),'text/javascript; charset=utf-8');
    if(u.pathname==='/api/beta/health')return send(200,JSON.stringify({status:'online',version:'1.26.0-beta-candidate',bitunixProxy:'online'}));
@@ -188,7 +212,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   // Behind a trusted TLS-terminating edge only. Do not expose the origin directly.
   const accounts=parseAccounts(process.env.CJ_BETA_ACCOUNTS_JSON);
   const settings=renderSettings(process.env);
-  const server=await createBetaServer({accounts,edgeMode:settings.edgeMode,publicHost:settings.publicHost});
+  const server=await createBetaServer({accounts,edgeMode:settings.edgeMode,publicHost:settings.publicHost,reviewSecret:process.env.CJ_CALL_REVIEW_SERVICE_SECRET});
   server.listen(settings.port,'0.0.0.0',()=>{
    console.log('Private beta gateway ready');
    const until=Date.parse(process.env.CJ_BETA_ACCEPTANCE_UNTIL||'');
