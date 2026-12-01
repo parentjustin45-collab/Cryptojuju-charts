@@ -17,7 +17,7 @@ export function initCallReview(cards,buildSha256){
  }
  window.addEventListener('resize',positionPicker);window.visualViewport?.addEventListener('resize',positionPicker);
  const title=make('h3','🎯 Évaluation des calls'),scopeText=make('p'),note=make('p','Brouillon local sur cet appareil. Pas encore envoyé à PostgreSQL ni aux agents. Évite les informations personnelles.');d.append(title,scopeText,note);
- function select(label,values){const l=make('label',label),s=make('select');for(const [v,n] of values){const op=make('option',n);op.value=v;s.append(op)}l.append(s);d.append(l);return s;}
+ function select(label,values){const l=make('label',label),s=make('select');s.setAttribute('aria-label',label);for(const [v,n] of values){const op=make('option',n);op.value=v;s.append(op)}l.append(s);d.append(l);return s;}
  const indicator=select('Indicateur',Object.entries(INDICATORS)),direction=select('Direction',[['LONG','LONG / haussier'],['SHORT','SHORT / baissier']]),rating=select('Évaluation',[['excellent','Excellent'],['early','Trop tôt'],['late','Trop tard'],['wrong','Mauvais call'],['move','Déplacer le call'],['missing','Call manquant']]);
  const times=make('p'),msg=make('p');msg.setAttribute('role','status');
  const button=(label,fn)=>{const x=make('button',label);x.type='button';x.addEventListener('click',fn);return x};
