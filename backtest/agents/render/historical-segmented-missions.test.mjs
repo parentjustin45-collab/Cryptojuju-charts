@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {createHash} from 'node:crypto';import pg from 'pg';
-import {VERSION,approvedMissionPlan,missionSlot,initializeMissionQueue,claimMission,finishMission,runSegmentMissionTick} from './historical-segmented-missions.mjs';
+import {VERSION,FOUR_HOUR_PROOF,NEXT_TIMEFRAMES,approvedMissionPlan,missionSlot,initializeMissionQueue,claimMission,finishMission,runSegmentMissionTick} from './historical-segmented-missions.mjs';
 import {completeAuditGate} from './historical-segmented-input.mjs';
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const flags={CJ_SEGMENT_STREAM_MISSIONS_ENABLED:'1',CJ_HISTORICAL_SEGMENT_STREAM_ARCHIVE_ENABLED:'1',CJ_HISTORICAL_SEGMENT_STREAM_ENABLED:'1',CJ_HISTORICAL_SEGMENTED_INPUT_ENABLED:'1',CJ_HISTORICAL_SEGMENT_FROZEN_ENABLED:'1',CJ_HISTORICAL_SEGMENT_STATE_DETAIL_ENABLED:'1'};
@@ -11,7 +11,7 @@ test('approved plan exact bytes, bounded daily pilot, duplicate or unsupported m
  assert.equal(approvedMissionPlan({}),null);assert.equal(approvedMissionPlan({...e,CJ_HISTORICAL_SEGMENT_STATE_DETAIL_ENABLED:'0'}),null);assert.throws(()=>approvedMissionPlan({...e,CJ_SEGMENT_STREAM_MISSION_PLAN:e.CJ_SEGMENT_STREAM_MISSION_PLAN+' '}),/APPROVAL_SHA/);
  assert.throws(()=>approvedMissionPlan(env([job(),job()])),/DUPLICATE/);
  assert.throws(()=>approvedMissionPlan(env([{...job(),exchange:'BINANCE_UM'}])),/JOB_SCOPE/);
- assert.throws(()=>approvedMissionPlan(env([{...job(),timeframe:'15m'}])),/JOB_SCOPE/);
+ assert.throws(()=>approvedMissionPlan(env([{...job(),timeframe:'15m'}])),/SEQUENCE_ORDER/);
  assert.throws(()=>approvedMissionPlan(env([job(),job('ETHUSDT'),job('SOLUSDT'),job('HYPEUSDT')])),/PLAN_SCOPE/);
 });
 test('existing idle hour, opt-in and complete global audit required before any mission DB writes',async()=>{
@@ -46,5 +46,38 @@ test('PostgreSQL 18 queue: one claim per idle hour, expired lease reclaim, stale
   assert.equal(await claimMission(pool,plan,'2026-11-30T21:00:00.000Z'),null);
   const q=await pool.query("SELECT status,report,trim(report_sha) AS sha FROM cj_segment_stream_missions WHERE plan_sha=$1",[plan.hash]);
   assert.equal(q.rowCount,2);assert.ok(q.rows.every(r=>r.status==='COMPLETED'&&sha(r.report)===r.sha&&JSON.parse(r.report).noTrainingExport));
+ }finally{await pool.end();}
+});
+
+const sequenceJobs=NEXT_TIMEFRAMES.map((timeframe,i)=>({...job(),timeframe,expectedArchiveId:String(i+1).repeat(64),priorReceiptSha256:FOUR_HOUR_PROOF.receiptSha}));
+const sequenceEnv=(jobs=sequenceJobs)=>({...env(jobs),CJ_HISTORICAL_SEGMENT_STATE_STREAM_ENABLED:'1'});
+test('three exact BTC long timeframes must be ordered and bind completed 4h receipt',()=>{
+ const p=approvedMissionPlan(sequenceEnv());assert.equal(p.sequential,true);assert.deepEqual(p.jobs.map(j=>j.timeframe),NEXT_TIMEFRAMES);
+ assert.throws(()=>approvedMissionPlan(sequenceEnv([...sequenceJobs].reverse())),/SEQUENCE_ORDER/);
+ assert.throws(()=>approvedMissionPlan(sequenceEnv(sequenceJobs.slice(0,2))),/SEQUENCE_ORDER/);
+ assert.throws(()=>approvedMissionPlan(sequenceEnv(sequenceJobs.map(j=>({...j,priorReceiptSha256:'0'.repeat(64)})))),/LONG_SCOPE/);
+ assert.throws(()=>approvedMissionPlan({...sequenceEnv(),CJ_HISTORICAL_SEGMENT_STATE_STREAM_ENABLED:'0'}),/LONG_SCOPE/);
+});
+test('PostgreSQL strict sequence cannot skip retry, blocked predecessor or unverified next id',{skip:!process.env.CJ_TEST_POSTGRES_URL},async()=>{
+ const pool=new pg.Pool({connectionString:process.env.CJ_TEST_POSTGRES_URL,max:2}),p=approvedMissionPlan(sequenceEnv());
+ const [a,b,c]=p.jobs,slots=Array.from({length:7},(_,i)=>new Date(Date.UTC(2026,11,1,i)).toISOString());
+ const receipt=j=>({status:'MISSION_REPORT_AND_DETAILS_VERIFIED',id:j.expectedArchiveId,reportSha256:'e'.repeat(64),detailId:sha(JSON.stringify(['CJ_STREAM_STATE_DETAIL_V2','e'.repeat(64),'INDEX',null,null])),detailReportSha256:'f'.repeat(64),noTrainingExport:true});
+ try{
+  await initializeMissionQueue(pool,p);
+  assert.equal(await claimMission(pool,p,slots[0],b.id),null);
+  assert.equal(await claimMission(pool,p,slots[0]),null);
+  const first=await claimMission(pool,p,slots[0],a.id);assert.equal(first.id,a.id);
+  assert.equal((await finishMission(pool,p,first,{status:'TEST_RETRY'})).status,'RETRY');
+  assert.equal(await claimMission(pool,p,slots[1],b.id),null);
+  assert.equal(await claimMission(pool,p,slots[1],a.id),null);
+  await pool.query("UPDATE cj_segment_stream_missions SET lease_until=now()-interval '1 minute' WHERE plan_sha=$1 AND id=$2",[p.hash,a.id]);
+  const again=await claimMission(pool,p,slots[2],a.id);assert.equal(again.attempts,2);assert.equal((await finishMission(pool,p,again,receipt(a))).status,'COMPLETED');
+  assert.equal(await claimMission(pool,p,slots[2],b.id),null);assert.equal(await claimMission(pool,p,slots[3],c.id),null);
+  const second=await claimMission(pool,p,slots[3],b.id);assert.equal(second.id,b.id);
+  await pool.query("UPDATE cj_segment_stream_missions SET attempts=3 WHERE plan_sha=$1 AND id=$2",[p.hash,b.id]);
+  assert.equal((await finishMission(pool,p,{...second,attempts:3},{status:'TEST_BLOCK'})).status,'BLOCKED');
+  assert.equal(await claimMission(pool,p,slots[4],c.id),null);
+  const q=await pool.query("SELECT status,attempts FROM cj_segment_stream_missions WHERE plan_sha=$1 ORDER BY priority",[p.hash]);
+  assert.deepEqual(q.rows.map(x=>x.status),['COMPLETED','BLOCKED','PENDING']);assert.equal(q.rows[2].attempts,0);
  }finally{await pool.end();}
 });
