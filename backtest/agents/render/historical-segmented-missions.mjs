@@ -9,13 +9,34 @@ import {FIVE_CRYPTO_SYMBOLS} from './five-by-five.mjs';
 import {historicalTargetFor} from './historical-period.mjs';
 import {buildAuditedSegmentManifest,completeAuditGate} from './historical-segmented-input.mjs';
 import {archiveVerifiedStreamManifest,streamArchiveIdentity} from './historical-segmented-stream-archive.mjs';
-import {archiveVerifiedStateDetails,MAX_BARS as DETAIL_LIMIT} from './historical-segmented-state-archive.mjs';
+import {archiveVerifiedStateDetails,readIndex,MAX_BARS as DETAIL_LIMIT} from './historical-segmented-state-archive.mjs';
+import {archiveVerifiedLongStateDetails} from './historical-segmented-state-stream-archive.mjs';
+import {MAX_BARS as LONG_LIMIT} from './historical-segmented-pivot-compact.mjs';
+import {readSegmentArchive,encodeVerifiedReport,verifyArchive} from './historical-segmented-archive.mjs';
 import {PROTOCOL} from './prospective-validation.mjs';
 import {storageBudget,storageState} from './storage-policy.mjs';
 export const VERSION='CJ_SEGMENT_STREAM_MISSION_PILOT_V2';
 const sha=x=>createHash('sha256').update(x).digest('hex'),hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x),need=(v,m)=>{if(!v)throw Error(m)};
 const BASE='CJ_FIVE_INDICATOR_TWO_YEAR_REPLAY_V1_20261124';
 const flags=['CJ_SEGMENT_STREAM_MISSIONS_ENABLED','CJ_HISTORICAL_SEGMENT_STREAM_ARCHIVE_ENABLED','CJ_HISTORICAL_SEGMENT_STREAM_ENABLED','CJ_HISTORICAL_SEGMENTED_INPUT_ENABLED','CJ_HISTORICAL_SEGMENT_FROZEN_ENABLED','CJ_HISTORICAL_SEGMENT_STATE_DETAIL_ENABLED'];
+// Completed, user-authorized first production pilot. The exact receipt binds both
+// immutable reports, not merely a claimed success status or a log timestamp.
+export const DAILY_PROOF=Object.freeze({planSha:'06eeb3eb66d1b2564a5301bac192578242d428bc3289022794f42d13b6cfcf51',missionId:'20c6739b7362f11fc005ceb144b9e58d4980cac048b63d36469496105b0f251d',receiptSha:'0026b606c12c64151fab0eb16f1a9455a3b3661969ac1011efdcea90597a0a6d',archiveId:'717d1befdb4a4fb5692432042e94fe70c063cff9c500aac1ccb7d9e8bfc80d72',detailId:'7dfb6a8fe27f14a62a692aeba515c7d7ee0947185108782c92cea656789c5729'});
+export async function verifyCompletedDailyPilot(db,proof=DAILY_PROOF){
+ const q=await db.query("SELECT status,attempts,report,trim(report_sha) AS sha FROM cj_segment_stream_missions WHERE plan_sha=$1 AND id=$2",[proof.planSha,proof.missionId]);
+ need(q.rowCount===1&&q.rows[0].status==='COMPLETED'&&q.rows[0].sha===proof.receiptSha&&sha(q.rows[0].report)===proof.receiptSha,'PRIOR_DAILY_RECEIPT');
+ const r=JSON.parse(q.rows[0].report);
+ need(r.protocol===VERSION&&r.planSha===proof.planSha&&r.missionId===proof.missionId&&r.status==='MISSION_REPORT_AND_DETAILS_VERIFIED'&&r.archiveId===proof.archiveId&&r.detailArchiveId===proof.detailId&&r.noTrainingExport===true&&r.noTrading===true&&r.noPromotion===true&&r.paidCalls===0,'PRIOR_DAILY_SCOPE');
+ const p=await readSegmentArchive(db,r.archiveId);
+ need(p.rowCount===1&&sha(p.rows[0].identity)===r.archiveId&&p.rows[0].report_sha===r.archiveReportSha256&&Number(p.rows[0].raw_bytes)>0&&Number(p.rows[0].raw_bytes)<=1048576,'PRIOR_DAILY_PARENT');
+ const row=p.rows[0],raw=gunzipSync(row.report_gzip,{maxOutputLength:1048576}),parent=verifyArchive(row,encodeVerifiedReport(JSON.parse(raw),row.identity,{maxBytes:1048576}));
+ need(parent.exchange==='BITUNIX'&&parent.symbol==='BTCUSDT'&&parent.timeframe==='1d'&&parent.segmentIndex===0&&parent.segment.bars===877&&parent.noTrainingExport===true&&parent.noTrading===true&&Object.values(parent.simulations).flat().length===39,'PRIOR_DAILY_PARENT_SCOPE');
+ const detail=await readIndex(db,parent);
+ need(detail&&detail.id===r.detailArchiveId&&detail.reportSha256===r.detailReportSha256,'PRIOR_DAILY_DETAIL');
+ const count=await db.query("SELECT count(*)::int AS n FROM cj_segmented_historical_reports WHERE id=$1 OR identity LIKE $2",[r.archiveId,JSON.stringify(['CJ_SEGMENT_STATE_DETAIL_V1',parent.reportSha256]).slice(0,-1)+',%']);
+ need(Number(count.rows[0].n)===detail.pages+2,'PRIOR_DAILY_ARCHIVE_COUNT');
+ return {status:'PRIOR_DAILY_VERIFIED',receiptSha256:proof.receiptSha,archiveId:r.archiveId,detailArchiveId:r.detailArchiveId,parentReportSha256:r.archiveReportSha256,detailReportSha256:r.detailReportSha256,bars:parent.segment.bars,simulations:39,labels:Object.values(detail.counts).reduce((a,b)=>a+b,0),pages:detail.pages,archiveRows:detail.pages+2,attempts:q.rows[0].attempts,noTrainingExport:true,paidCalls:0};
+}
 export function approvedMissionPlan(env=process.env){
  if(flags.some(k=>env[k]!=='1'))return null;
  const raw=env.CJ_SEGMENT_STREAM_MISSION_PLAN,hash=env.CJ_SEGMENT_STREAM_MISSION_APPROVED_SHA;
@@ -23,8 +44,10 @@ export function approvedMissionPlan(env=process.env){
  const p=JSON.parse(raw);
  need(p.protocol===VERSION&&Array.isArray(p.jobs)&&p.jobs.length>=1&&p.jobs.length<=3,'MISSION_PLAN_SCOPE');
  const jobs=p.jobs.map((j,priority)=>{
-  need(j.exchange==='BITUNIX'&&FIVE_CRYPTO_SYMBOLS.includes(j.symbol)&&j.timeframe==='1d'&&j.mode==='frozen'&&Number.isSafeInteger(j.segmentIndex)&&j.segmentIndex>=0&&hex(j.manifestSha256)&&hex(j.baselineReportSha256)&&Object.keys(j).length===7,'MISSION_JOB_SCOPE');
-  const body=JSON.stringify([VERSION,j.exchange,j.symbol,j.timeframe,j.mode,j.segmentIndex,j.manifestSha256,j.baselineReportSha256]);
+  const long=j.timeframe==='4h';
+  if(long)need(p.jobs.length===1&&j.symbol==='BTCUSDT'&&j.segmentIndex===0&&env.CJ_HISTORICAL_SEGMENT_STATE_STREAM_ENABLED==='1'&&j.priorReceiptSha256===DAILY_PROOF.receiptSha&&hex(j.expectedArchiveId),'MISSION_LONG_SCOPE');
+  need(j.exchange==='BITUNIX'&&FIVE_CRYPTO_SYMBOLS.includes(j.symbol)&&(j.timeframe==='1d'||long)&&j.mode==='frozen'&&Number.isSafeInteger(j.segmentIndex)&&j.segmentIndex>=0&&hex(j.manifestSha256)&&hex(j.baselineReportSha256)&&Object.keys(j).length===(long?9:7),'MISSION_JOB_SCOPE');
+  const body=JSON.stringify([VERSION,j.exchange,j.symbol,j.timeframe,j.mode,j.segmentIndex,j.manifestSha256,j.baselineReportSha256,...(long?[j.expectedArchiveId,j.priorReceiptSha256]:[])]);
   return {...j,id:sha(body),priority};
  });
  need(new Set(jobs.map(j=>j.id)).size===jobs.length,'MISSION_DUPLICATE');
@@ -73,24 +96,26 @@ export async function executeMission(pool,j,env){
  if(m.status!=='AUDITED_SEGMENT_MANIFEST_VERIFIED')return m;
  need(m.manifestSha256===j.manifestSha256,'MISSION_MANIFEST_CHANGED');
  const s=m.segments[j.segmentIndex];
- need(s&&s.bars<=DETAIL_LIMIT&&s.bars>PROTOCOL.warmupBars+30,'MISSION_PILOT_SIZE');
+ const long=j.timeframe==='4h';
+ need(s&&(long?s.bars>DETAIL_LIMIT&&s.bars<=LONG_LIMIT:s.bars<=DETAIL_LIMIT&&s.bars>PROTOCOL.warmupBars+30),'MISSION_PILOT_SIZE');
  const price=await archivedPrecision(pool,j),opts={segmentIndex:j.segmentIndex,mode:j.mode,...price,env};
  const id=streamArchiveIdentity(m,opts).id;
+ if(long)need(id===j.expectedArchiveId,'MISSION_LONG_ARCHIVE_CHANGED');
  const r=await archiveVerifiedStreamManifest(pool,m,opts);
  if(!['STREAM_REPORT_ARCHIVED_VERIFIED','STREAM_REPORT_ALREADY_ARCHIVED_VERIFIED'].includes(r.status))return r;
  need(r.id===id&&hex(r.reportSha256)&&r.noTrainingExport===true,'MISSION_ARCHIVE_RECEIPT');
  // Parent commit survives a detail failure. Retry verifies the cached parent
  // before writing details, without repeating frozen simulations.
- const detail=await archiveVerifiedStateDetails(pool,m,opts);
- if(!['STATE_DETAIL_ARCHIVED_VERIFIED','STATE_DETAIL_ALREADY_VERIFIED'].includes(detail.status))return {status:detail.status,parentArchiveId:r.id,parentReportSha256:r.reportSha256};
- const expectedDetailId=sha(JSON.stringify(['CJ_SEGMENT_STATE_DETAIL_V1',r.reportSha256,'INDEX',null,null]));
+ const detail=await (long?archiveVerifiedLongStateDetails:archiveVerifiedStateDetails)(pool,m,opts);
+ if(!(long?['STREAM_DETAIL_ARCHIVED_VERIFIED','STREAM_DETAIL_ALREADY_VERIFIED']:['STATE_DETAIL_ARCHIVED_VERIFIED','STATE_DETAIL_ALREADY_VERIFIED']).includes(detail.status))return {status:detail.status,parentArchiveId:r.id,parentReportSha256:r.reportSha256};
+ const expectedDetailId=sha(JSON.stringify([long?'CJ_STREAM_STATE_DETAIL_V2':'CJ_SEGMENT_STATE_DETAIL_V1',r.reportSha256,'INDEX',null,null]));
  need(detail.id===expectedDetailId&&hex(detail.reportSha256)&&detail.noTrainingExport===true,'MISSION_DETAIL_RECEIPT');
  return {status:'MISSION_REPORT_AND_DETAILS_VERIFIED',id:r.id,reportSha256:r.reportSha256,detailId:detail.id,detailReportSha256:detail.reportSha256,noTrainingExport:true};
 }
 export async function finishMission(db,plan,j,result){
  const ok=result.status==='MISSION_REPORT_AND_DETAILS_VERIFIED';
  const report=JSON.stringify({protocol:VERSION,planSha:plan.hash,missionId:j.id,status:result.status,archiveId:ok?result.id:null,archiveReportSha256:ok?result.reportSha256:null,detailArchiveId:ok?result.detailId:null,detailReportSha256:ok?result.detailReportSha256:null,noTrainingExport:true,noPromotion:true,noTrading:true,paidCalls:0});
- if(ok)need(hex(result.id)&&hex(result.reportSha256)&&hex(result.detailId)&&hex(result.detailReportSha256)&&result.detailId===sha(JSON.stringify(['CJ_SEGMENT_STATE_DETAIL_V1',result.reportSha256,'INDEX',null,null]))&&result.noTrainingExport===true,'MISSION_BAD_RECEIPT');
+ if(ok)need(hex(result.id)&&hex(result.reportSha256)&&hex(result.detailId)&&hex(result.detailReportSha256)&&result.detailId===sha(JSON.stringify([j.timeframe==='4h'?'CJ_STREAM_STATE_DETAIL_V2':'CJ_SEGMENT_STATE_DETAIL_V1',result.reportSha256,'INDEX',null,null]))&&result.noTrainingExport===true,'MISSION_BAD_RECEIPT');
  const next=ok?'COMPLETED':j.attempts>=3?'BLOCKED':'RETRY';
  const q=await db.query("UPDATE cj_segment_stream_missions SET status=$4,report=$5,report_sha=$6,error=$7,lease_token=NULL,lease_until=CASE WHEN $4='RETRY' THEN now()+interval '1 hour' ELSE NULL END WHERE plan_sha=$1 AND id=$2 AND lease_token=$3 AND status='RUNNING' RETURNING id",[plan.hash,j.id,j.token,next,report,sha(report),ok?null:result.status]);
  need(q.rowCount===1,'MISSION_LEASE_LOST');
@@ -106,6 +131,7 @@ export async function runSegmentMissionTick(pool,now,{env=process.env,completed=
  if(process.memoryUsage().rss>=220*1048576)return {status:'MISSION_PAUSED_MEMORY',paidCalls:0};
  const q=await pool.query('SELECT pg_database_size(current_database())::bigint AS bytes');
  if(storageState(Number(q.rows[0]?.bytes),storageBudget(env)).warning)return {status:'MISSION_PAUSED_STORAGE',paidCalls:0};
+ if(plan.jobs.some(j=>j.timeframe==='4h'))await verifyCompletedDailyPilot(pool);
  await initializeMissionQueue(pool,plan);
  const job=await claimMission(pool,plan,slot);
  if(!job)return {status:'MISSION_NO_DUE_WORK',paidCalls:0};
