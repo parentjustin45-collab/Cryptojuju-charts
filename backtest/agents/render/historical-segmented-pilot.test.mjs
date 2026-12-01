@@ -3,8 +3,8 @@ import {createHash} from 'node:crypto';import {gzipSync,gunzipSync} from 'node:z
 import {auditPlan,VERSION as AUDIT} from './historical-integrity-audit.mjs';
 import {marketPlan} from './historical-segmented-input.mjs';
 import {historicalTargetFor} from './historical-period.mjs';
-import {prepareSegmentMissionPlan,runSegmentMissionTick} from './historical-segmented-missions.mjs';
-import {verifyCachedStreamReport} from './historical-segmented-stream-archive.mjs';
+import {prepareSegmentMissionPlan,runSegmentMissionTick,verifyCompletedDailyPilot,VERSION} from './historical-segmented-missions.mjs';
+import {verifyCachedStreamReport,streamArchiveIdentity} from './historical-segmented-stream-archive.mjs';
 import {buildAuditedSegmentManifest} from './historical-segmented-input.mjs';
 const sha=x=>createHash('sha256').update(x).digest('hex'),symbol='BTCUSDT',timeframe='1d';
 const flags={CJ_SEGMENT_STREAM_MISSIONS_ENABLED:'1',CJ_HISTORICAL_SEGMENT_STREAM_ARCHIVE_ENABLED:'1',CJ_HISTORICAL_SEGMENT_STREAM_ENABLED:'1',CJ_HISTORICAL_SEGMENTED_INPUT_ENABLED:'1',CJ_HISTORICAL_SEGMENT_FROZEN_ENABLED:'1',CJ_HISTORICAL_SEGMENT_STATE_DETAIL_ENABLED:'1'};
@@ -78,6 +78,41 @@ test('isolated full pilot: real frozen plan shape, synthetic receipts and bars, 
   assert.equal(report.reportSha256,receipt.archiveReportSha256);assert.equal(Object.values(report.simulations).flat().length,39);assert.equal(report.pivotDiagnostics.status,'ORIGINAL_PIVOT_COUNTS_VERIFIED');
   assert.equal((await runSegmentMissionTick(pool,new Date('2026-11-30T19:15:00Z'),{env})).status,'MISSION_NO_DUE_WORK');
   assert.equal(Number((await pool.query('SELECT count(*) AS n FROM cj_segmented_historical_reports')).rows[0].n),index.pages.length+2);
+
+  // Extend the existing full-pilot fixture, not a new engine or queue.
+  const priorProof={planSha:pre.planSha256,missionId:first.missionId,receiptSha:first.receiptSha256,archiveId:first.archiveId,detailId:first.detailArchiveId};
+  const verifiedPrior=await verifyCompletedDailyPilot(pool,priorProof);assert.equal(verifiedPrior.status,'PRIOR_DAILY_VERIFIED');assert.equal(verifiedPrior.archiveRows,index.pages.length+2);
+  await assert.rejects(()=>verifyCompletedDailyPilot(pool,{...priorProof,receiptSha:'0'.repeat(64)}),/PRIOR_DAILY_RECEIPT/);
+  const tf='4h',longMarket=marketPlan('BITUNIX',symbol,tf,plan);
+  assert.equal(longMarket.targetBars,5280);
+  const bars=Array.from({length:longMarket.targetBars},(_,i)=>{const open=100+8*Math.sin(i/11)+i*.03,close=open+Math.sin(i);return {time:longMarket.startMs+i*longMarket.step,open,close,high:Math.max(open,close)+.3,low:Math.min(open,close)-.3,volume:100+i%23};});
+  const fingerprint=b=>sha(JSON.stringify([symbol,tf,b.time,b.open,b.high,b.low,b.close,b.volume]));
+  const sequence=xs=>{const h=createHash('sha256');for(const b of xs)h.update(fingerprint(b)+'\n');return h.digest('hex');};
+  for(const u of longMarket.units){
+   const subset=bars.filter(b=>b.time>=u.job.startMs&&b.time<u.job.endMs);
+   const body=JSON.stringify({version:AUDIT,planHash:ph,id:u.id,kind:u.kind,key:u.key,status:'VERIFIED',targetBars:u.bars,verifiedBars:subset.length,excludedBars:0,sequenceSha256:sequence(subset),sourceReceiptCoverage:true,partialReplay:false});
+   await pool.query('UPDATE cj_historical_integrity_audit SET report=$2,report_sha256=$3 WHERE id=$1',[u.id,body,sha(body)]);
+  }
+  for(let i=0;i<bars.length;i+=500)await pool.query('INSERT INTO cj_historical_candles SELECT $2,$3,x.t,x.o,x.h,x.l,x.c,x.v,x.fp FROM jsonb_to_recordset($1::jsonb) AS x(t bigint,o double precision,h double precision,l double precision,c double precision,v double precision,fp text)',[JSON.stringify(bars.slice(i,i+500).map(b=>({t:b.time,o:b.open,h:b.high,l:b.low,c:b.close,v:b.volume,fp:fingerprint(b)}))),symbol,tf]);
+  const lt=historicalTargetFor(symbol,tf),ls=sequence(bars.filter(b=>b.time>=lt.startMs&&b.time<lt.endMs)),lr=Buffer.from(JSON.stringify({sourceSequenceSha256:ls,priceStep:.01})),lh=sha(lr);
+  await pool.query('INSERT INTO cj_multiyear_replay_reports VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',[symbol,tf,lt.startMs,lt.endMs,'CJ_FIVE_INDICATOR_TWO_YEAR_REPLAY_V1_20261124',ls,lh,gzipSync(lr),lr.length]);
+  await writeFile(url,'# SYNTHETIC CI FIXTURE ONLY\n\x60\x60\x60json\n'+JSON.stringify({status:'PASS',pairs:[{symbol,timeframe,sourceSequenceSha256:source,reportSha256:baseSha},{symbol,timeframe:tf,sourceSequenceSha256:ls,reportSha256:lh}]})+'\n\x60\x60\x60\n');
+  const lm=await buildAuditedSegmentManifest(pool,{exchange:'BITUNIX',symbol,timeframe:tf,env});
+  const longId=streamArchiveIdentity(lm,{segmentIndex:0,mode:'frozen',priceStep:.01,priceStepSource:'ARCHIVED_BITUNIX_RESEARCH_STEP:'+lh}).id;
+  const job={exchange:'BITUNIX',symbol,timeframe:tf,mode:'frozen',segmentIndex:0,manifestSha256:lm.manifestSha256,baselineReportSha256:lh,expectedArchiveId:longId,priorReceiptSha256:priorProof.receiptSha};
+  const longPlan=JSON.stringify({protocol:VERSION,jobs:[job]}),le={...flags,CJ_HISTORICAL_SEGMENT_STATE_STREAM_ENABLED:'1',CJ_SEGMENT_STREAM_MISSION_PLAN:longPlan,CJ_SEGMENT_STREAM_MISSION_APPROVED_SHA:sha(longPlan)};
+  const tick=(hour,extra={})=>runSegmentMissionTick(pool,new Date('2026-11-30T'+hour+':15:00Z'),{env:le,priorProof,...extra});
+  await assert.rejects(()=>tick('20',{priorProof:{...priorProof,detailId:'0'.repeat(64)}}),/PRIOR_DAILY_SCOPE/);
+  assert.equal(Number((await pool.query('SELECT count(*) AS n FROM cj_segment_stream_missions')).rows[0].n),1);
+  const done=await tick('20');assert.equal(done.status,'COMPLETED');assert.equal(done.archiveId,longId);
+  const longReceipt=await pool.query('SELECT report,trim(report_sha) AS sha FROM cj_segment_stream_missions WHERE plan_sha=$1',[sha(longPlan)]);assert.equal(longReceipt.rowCount,1);assert.equal(sha(longReceipt.rows[0].report),done.receiptSha256);
+  const d=await pool.query('SELECT identity,report_gzip FROM cj_segmented_historical_reports WHERE id=$1',[done.detailArchiveId]);assert.equal(d.rowCount,1);assert.equal(JSON.parse(d.rows[0].identity)[0],'CJ_STREAM_STATE_DETAIL_V2');
+  const idx=JSON.parse(gunzipSync(d.rows[0].report_gzip)),pages=Object.values(idx.channels).reduce((n,c)=>n+c.pages,0);
+  assert.ok(pages>0);assert.equal(idx.reportSha256,JSON.parse(longReceipt.rows[0].report).detailReportSha256);
+  assert.equal((await tick('21')).status,'MISSION_NO_DUE_WORK');
+  assert.equal(Number((await pool.query('SELECT count(*) AS n FROM cj_segmented_historical_reports')).rows[0].n),verifiedPrior.archiveRows+pages+2);
+  assert.deepEqual(await verifyCompletedDailyPilot(pool,priorProof),verifiedPrior);
+  console.log('CJ_LONG_MISSION_FIXTURE '+JSON.stringify({bars:lm.segments[0].bars,pages,priorArchiveRows:verifiedPrior.archiveRows,duplicate:false,receipt:done.receiptSha256}));
   // Changed precision evidence must fail closed, even with same published plan.
   await pool.query("UPDATE cj_multiyear_replay_reports SET report_sha256=$1",['c'.repeat(64)]);
   await assert.rejects(()=>prepareSegmentMissionPlan(pool,{env}),/MISSION_PRECISION_SHA/);
