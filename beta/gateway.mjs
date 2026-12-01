@@ -48,7 +48,8 @@ export function prepareBetaHtml(original){
  let s=original;const rep=(a,b)=>s=replaceOnce(s,a,b);
  rep('https://unpkg.com/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js','/assets/lightweight-charts.js');
  rep('const CRYPTOJUJU_API="https://cryptojuju-api.onrender.com";','const CRYPTOJUJU_API=location.origin;');
- rep('CRYPTOJUJU_API+"/"','CRYPTOJUJU_API+"/api/beta/health"');
+ rep('fetch(cjAssertSafeRestUrl(CRYPTOJUJU_API+"/")','fetch(cjAssertSafeRestUrl(CRYPTOJUJU_API+"/api/beta/health")');
+ rep('apiGood==="https://cryptojuju-api.onrender.com/"','apiGood===location.origin+"/"');
  // Restrict all REST to this authenticated origin. No other-exchange fallback.
  rep('if(u.protocol!=="https:"||!CJ_ALLOWED_HTTPS_ORIGINS.has(u.origin))throw Error("CJ SECURITY: REST origin blocked");','if(u.origin!==location.origin||!(u.protocol==="https:"||["127.0.0.1","localhost"].includes(u.hostname)))throw Error("CJ BETA: REST origin blocked");');
  s=s.replaceAll('credentials:"omit"','credentials:"same-origin"').replaceAll('redirect:"follow"','redirect:"error"');
