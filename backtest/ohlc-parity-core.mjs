@@ -2,7 +2,7 @@
  * All candle timestamps are UTC OPEN times in milliseconds.
  * Compare only COMPLETE historical candles; never fill gaps or modify prices.
  */
-export const STEP_MS=Object.freeze({'15m':900000,'1h':3600000,'4h':14400000});
+export const STEP_MS=Object.freeze({'15m':900000,'30m':1800000,'1h':3600000,'4h':14400000,'1d':86400000});
 export const PRICE_TOLERANCE_USDT=0.011;
 export const KEYS=Object.freeze(['open','high','low','close']);
 export function closedWindow(now,interval,count=48,skipRecentCompleted=1){
