@@ -1,0 +1,21 @@
+name: Binance five new tokens archive inventory
+on:
+  push:
+    branches: [dev/binance-five-new-tokens]
+    paths:
+      - 'backtest/agents/render/binance-expansion-inventory.py'
+      - '.github/workflows/binance-expansion-inventory.yml'
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 backtest/agents/render/binance-expansion-inventory.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: binance-expansion-inventory
+          path: binance-expansion-inventory/
