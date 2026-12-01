@@ -63,3 +63,19 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  if(!exchange||!symbol||!timeframe||!/^\d+$/.test(index??'')||flags.length>1||flags.some(x=>x!=='--shared-research-step')){console.error('Usage: EXCHANGE SYMBOL TIMEFRAME SEGMENT_INDEX [--shared-research-step]');process.exitCode=2;}
  else{const r=await runExpansionPreflight({exchange,symbol,timeframe,segmentIndex:Number(index),allowSharedResearchStep:flags.length===1});console.log('CJ_EXPANSION_PREFLIGHT '+JSON.stringify(r));if(r.status!=='EXPANSION_PROPOSAL_NOT_APPROVED')process.exitCode=2;}
 }
+
+ // First long pilot only: read the completed Daily archives and the existing
+ // expansion proposal within the same read-only transaction. Never approve here.
+import {verifyCompletedDailyPilot,VERSION as MISSION_VERSION} from './historical-segmented-missions.mjs';
+export async function prepareFirstLongPilot(db,opts={}){
+ const prior=await verifyCompletedDailyPilot(db);
+ const r=await prepareExpansion(db,{...opts,exchange:'BITUNIX',symbol:'BTCUSDT',timeframe:'4h',segmentIndex:0});
+ if(r.status!=='EXPANSION_PROPOSAL_NOT_APPROVED')return r;
+ const p=r.proposal;need(p.detailRoute==='LONG_V2'&&p.segment.bars===5280,'FIRST_LONG_SCOPE');
+ const j={exchange:p.exchange,symbol:p.symbol,timeframe:p.timeframe,mode:'frozen',segmentIndex:p.segmentIndex,manifestSha256:p.manifestSha256,baselineReportSha256:p.baselineReportSha256,expectedArchiveId:p.expectedParentArchiveId,priorReceiptSha256:prior.receiptSha256};
+ const plan=JSON.stringify({protocol:MISSION_VERSION,jobs:[j]});
+ return {...r,status:'FIRST_LONG_PLAN_PREPARED_NOT_APPROVED',prior,plan,planSha256:createHash('sha256').update(plan).digest('hex')};
+}
+export async function runFirstLongPreflight(opts={}){
+ return runExpansionPreflight({...opts,exchange:'BITUNIX',symbol:'BTCUSDT',timeframe:'4h',segmentIndex:0,prepare:prepareFirstLongPilot});
+}
