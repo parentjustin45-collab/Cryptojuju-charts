@@ -12,6 +12,9 @@ import {initializeHistoricalLibrary,ingestVerifiedHistoricalSource,validateHisto
 import {readStoredWindow} from './older-history-worker.mjs';
 import {storageState} from './storage-policy.mjs';
 export const VERSION='CJ_LEVEL6_EXPANSION_V1';
+export const DOGE_REPAIR_ID='fb006ec12f7e9322896d8e8a6280baad770dd2ffefa843e6f9f56b90318b92e8';
+export const DOGE_REPAIR_SHA='a2235c578d5324c238ecd9c1949e1509badf06ccf11ade8debad33ffc6174026';
+export function isApprovedDogeRepair(j){return j?.id===DOGE_REPAIR_ID&&j.symbol==='DOGEUSDT'&&j.timeframe==='30m'&&j.startMs===1735862400000&&j.endMs===1736726400000&&j.bars===480;}
 export const OLDER_VERSION='CJ_LEVEL6_EXPANSION_OLDER_V1',OLDER_TARGET=131610;
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const need=(v,m)=>{if(!v)throw Error(m)};
@@ -57,7 +60,7 @@ export async function initializeExpansionQueue(db,plan,older=false){
  need(q.rows.length===jobs.length&&q.rows.every(r=>{const j=byId.get(r.id);return j&&r.symbol===j.symbol&&r.timeframe===j.timeframe&&Number(r.start_ms)===j.startMs&&Number(r.end_ms)===j.endMs&&Number(r.bars)===j.bars;}),'PERSISTED_PLAN_MISMATCH');
  return byId;
 }
-export async function runExpansionBatch(db,{limit=3,elapsedBudgetMs=45000,preflight=runExpansionPreflight,fetchWindow=fetchBitunixDataPilot,older=false,fetchPage=makeBitunixFetchPage({fetchImpl:(url,opts)=>fetch(url,{...opts,signal:AbortSignal.timeout(12000),cache:'no-store',credentials:'omit'})})}={}){
+export async function runExpansionBatch(db,{limit=3,elapsedBudgetMs=45000,preflight=runExpansionPreflight,fetchWindow=fetchBitunixDataPilot,older=false,preferDogeRepair=process.env.CJ_DOGE_TARGETED_REPAIR_ENABLED==='1',fetchPage=makeBitunixFetchPage({fetchImpl:(url,opts)=>fetch(url,{...opts,signal:AbortSignal.timeout(12000),cache:'no-store',credentials:'omit'})})}={}){
  need(Number.isInteger(limit)&&limit>=1&&limit<=6,'INVALID_BATCH');
  if(process.memoryUsage().rss>350*1024*1024)return {status:'PAUSED_MEMORY',noTrading:true};
  const plan=await preflight(db);if(!plan.admissionReady)return {status:'ADMISSION_PAUSED',reason:plan.status,projection:plan.projection,noTrading:true};
@@ -69,11 +72,12 @@ export async function runExpansionBatch(db,{limit=3,elapsedBudgetMs=45000,prefli
   const size=await db.query('SELECT pg_database_size(current_database())::bigint AS bytes');
   if(storageState(Number(size.rows[0]?.bytes)).warning||process.memoryUsage().rss>350*1024*1024)break;
   const token=randomUUID();
-  const q=await db.query("WITH next AS (SELECT id FROM cj_l6_expansion_windows WHERE protocol=$1 AND attempts<5 AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now())) ORDER BY attempts,priority FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE cj_l6_expansion_windows j SET status='RUNNING',attempts=attempts+1,lease_token=$2,lease_until=now()+interval '15 minutes',updated_at=now() FROM next WHERE j.id=next.id RETURNING trim(j.id) AS id,j.symbol,j.timeframe,j.start_ms,j.end_ms,j.bars",[protocol,token]);
+  const q=await db.query("WITH next AS (SELECT id FROM cj_l6_expansion_windows WHERE protocol=$1 AND attempts<5 AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now())) ORDER BY CASE WHEN $3::boolean AND id=$4 AND status IN ('RETRY','RUNNING') THEN 0 ELSE 1 END,attempts,priority FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE cj_l6_expansion_windows j SET status='RUNNING',attempts=attempts+1,lease_token=$2,lease_until=now()+interval '15 minutes',updated_at=now() FROM next WHERE j.id=next.id RETURNING trim(j.id) AS id,j.symbol,j.timeframe,j.start_ms,j.end_ms,j.bars",[protocol,token,preferDogeRepair&&!older,DOGE_REPAIR_ID]);
   if(!q.rowCount)break;
   const x=q.rows[0],j=jobs.get(x.id);
   need(j&&j.symbol===x.symbol&&j.timeframe===x.timeframe&&j.startMs===Number(x.start_ms)&&j.endMs===Number(x.end_ms)&&j.bars===Number(x.bars),'LEASE_PLAN_MISMATCH');
   const key='level6-bitunix|'+j.symbol+'|'+j.timeframe+'|'+j.startMs;
+  const dogeRepair=preferDogeRepair&&!older&&isApprovedDogeRepair(j);
   try{
    let sha=await readStoredWindow(db,j,key),inserted=0;
    if(!sha){
@@ -82,16 +86,18 @@ export async function runExpansionBatch(db,{limit=3,elapsedBudgetMs=45000,prefli
      need(opts.symbol===j.symbol&&opts.timeframe===j.timeframe&&opts.closedBars===j.bars&&opts.historicalEndExclusiveMs===j.endMs&&j.startMs-opts.anchorBars*step>=Math.ceil(j.launchMs/step)*step,'FETCH_SCOPE');
      return fetchWindow({...opts,expansionOnly:true,olderExpansionOnly:older});
     };
-    const z=await fetchHourlyVerifiedWindow({symbol:j.symbol,timeframe:j.timeframe,closedBars:j.bars,nowMs:Date.now(),historicalEndExclusiveMs:j.endMs,fetchPage,retries:1},{fetchWindow:guardedFetch});
+    const z=await fetchHourlyVerifiedWindow({symbol:j.symbol,timeframe:j.timeframe,closedBars:j.bars,nowMs:Date.now(),historicalEndExclusiveMs:j.endMs,fetchPage,retries:1},{fetchWindow:guardedFetch,allowAnchorChain:dogeRepair});
     need(z.readback.status==='STABLE_TWO_READS','EXPANSION_SOURCE_'+(z.first?.reason??z.readback.reason));
+    if(dogeRepair)need(z.first.provenance.rawSha256===DOGE_REPAIR_SHA,'DOGE_REPAIR_SOURCE_CHANGED');
     const v=validateHistoricalSource(z.first,z.readback,{expansionOnly:true,olderExpansionOnly:older});
     need(v.symbol===j.symbol&&v.timeframe===j.timeframe&&v.startMs===j.startMs&&v.endMs===j.endMs&&v.rows.length===j.bars,'WINDOW_PROOF_MISMATCH');
     const saved=await ingestVerifiedHistoricalSource(db,{first:z.first,repeat:z.readback,sourceKey:key,archiveEvidence:true,expansionOnly:true,olderExpansionOnly:older});
     inserted=saved.insertedBars;sha=await readStoredWindow(db,j,key);need(sha,'EXPANSION_RECEIPT_MISSING');
    }
+   if(dogeRepair)need(sha===DOGE_REPAIR_SHA,'DOGE_REPAIR_RECEIPT_CHANGED');
    const save=await db.query("UPDATE cj_l6_expansion_windows SET status='VERIFIED',source_sha256=$3,inserted_bars=$4,lease_token=NULL,lease_until=NULL,error=NULL,updated_at=now() WHERE id=$1 AND lease_token=$2 RETURNING id",[j.id,token,sha,inserted]);
    need(save.rowCount===1,'LEASE_LOST');
-   results.push({symbol:j.symbol,timeframe:j.timeframe,bars:j.bars,inserted,status:'VERIFIED',sourceSha256:sha});
+   results.push({symbol:j.symbol,timeframe:j.timeframe,bars:j.bars,inserted,status:'VERIFIED',sourceSha256:sha,...(dogeRepair?{repair:'APPROVED_DOGE_ANCHOR_CHAIN',windowId:j.id,startMs:j.startMs,endMs:j.endMs}: {})});
   }catch(e){
    const reason=String(e?.message??e).slice(0,180);
    await db.query("UPDATE cj_l6_expansion_windows SET status=CASE WHEN attempts>=5 THEN 'BLOCKED' ELSE 'RETRY' END,error=$3,lease_token=NULL,lease_until=now()+interval '1 hour'*power(2,LEAST(attempts-1,4)),updated_at=now() WHERE id=$1 AND lease_token=$2",[j.id,token,reason]);
