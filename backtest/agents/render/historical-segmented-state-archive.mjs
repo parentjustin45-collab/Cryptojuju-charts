@@ -52,7 +52,7 @@ function readVerified(row,id,expectedIdentity=null){
  const report=JSON.parse(raw),encoded=encodeVerifiedReport(report,row.identity,{maxBytes:MAX_BYTES});
  return verifyArchive(row,encoded);
 }
-async function readIndex(db,parent){
+export async function readIndex(db,parent){
  const id=sha(identity(parent,'INDEX')),q=await readSegmentArchive(db,id);
  if(!q.rowCount)return null;
  const index=readVerified(q.rows[0],id,identity(parent,'INDEX'));
