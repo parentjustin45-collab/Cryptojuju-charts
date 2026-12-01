@@ -1,0 +1,77 @@
+/* Beta audit: actual unmodified frontend in Chromium. All external HTTP and WS
+ * intercepted with explicit synthetic fixtures. No production API/DB/trading.
+ * Report individual failures; never interpret fixture success as live acceptance. */
+import {chromium} from 'playwright';
+import {readFile,writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import assert from 'node:assert/strict';
+const html=await readFile('index.html','utf8'),hash=createHash('sha256').update(html).digest('hex');
+const chart=await readFile('node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.js');
+const base='http://beta-audit.local',report={protocol:'CJ_BETA_UI_AUDIT_V1',indexSha256:hash,fixtureOnly:true,liveAcceptance:false,checks:[],pageErrors:[],externalRequestsIntercepted:0};
+const steps={'1m':60,'5m':300,'15m':900,'30m':1800,'1h':3600,'2h':7200,'4h':14400,'6h':21600,'12h':43200,'1d':86400,'1w':604800};
+const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+async function check(name,fn){try{const details=await fn();report.checks.push({name,status:'PASS',details});}catch(e){report.checks.push({name,status:'FAIL',error:String(e.message).slice(0,500)});}}
+async function context(viewport,mobile=false){
+ const ctx=await browser.newContext({viewport,isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'});
+ await ctx.routeWebSocket('**/*',ws=>{ws.onMessage(()=>{});});
+ await ctx.route('**/*',async r=>{
+  const u=new URL(r.request().url());
+  if(u.origin===base&&u.pathname==='/index.html')return r.fulfill({body:html,contentType:'text/html'});
+  if(u.pathname.endsWith('lightweight-charts.standalone.production.js'))return r.fulfill({body:chart,contentType:'text/javascript'});
+  report.externalRequestsIntercepted++;
+  let x=u;
+  try{if(u.searchParams.has('url'))x=new URL(u.searchParams.get('url'));else if(u.hostname==='corsproxy.io')x=new URL(decodeURIComponent(u.search.slice(1)));}catch{}
+  const headers={'access-control-allow-origin':'*','content-type':'application/json'};
+  if(x.pathname.includes('kline')&&x.hostname==='fapi.bitunix.com'){
+   const tf=x.searchParams.get('interval')||'15m',step=steps[tf]||900,end=Number(x.searchParams.get('endTime'))||Date.now(),last=Math.floor(end/1000/step)*step;
+   const data=Array.from({length:200},(_,i)=>{const t=last-(199-i)*step,v=100+Math.sin(t/step/7)*4;return {time:t*1000,open:v,high:v+2,low:v-2,close:v+.1,volume:1000};});
+   return r.fulfill({status:200,headers,body:JSON.stringify({code:0,data})});
+  }
+  if(x.pathname.includes('tickers')||x.pathname.includes('ticker/24hr'))return r.fulfill({status:200,headers,body:JSON.stringify({data:[]})});
+  return r.fulfill({status:200,headers,body:JSON.stringify({ok:true,data:[]})});
+ });
+ const page=await ctx.newPage();page.on('pageerror',e=>report.pageErrors.push({mobile,message:String(e).slice(0,400)}));
+ await page.goto(base+'/index.html',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>typeof cards!=='undefined'&&cards.length===4&&cards.every(c=>c.data.length>0),null,{timeout:40000});
+ return {ctx,page};
+}
+try{
+ for(const mobile of [false,true]){
+  const label=mobile?'mobile':'desktop';let c;
+  try{c=await context(mobile?{width:390,height:844}:{width:1440,height:900},mobile);}catch(e){report.checks.push({name:label+' startup',status:'FAIL',error:String(e.message).slice(0,500)});continue;}
+  const {ctx,page}=c,card=page.locator('#grid .card').first();
+  await check(label+' startup / actual candle series',async()=>page.evaluate(()=>({panels:cards.length,counts:cards.map(c=>c.data.length),series:cards.map(c=>c.cs.data().length),quality:cards.map(c=>c.cjHistoryQuality?.status)})));
+  for(const [layout,n] of [['two',2],['four',4],['one',1]])await check(label+' layout '+layout,async()=>{
+   await page.locator('.layout button[data-l="'+layout+'"]').click();
+   await page.waitForFunction(n=>cards.filter(c=>getComputedStyle(c.el).display!=='none').length===n,n);
+   return n;
+  });
+  await check(label+' watchlist search',async()=>{
+   await card.locator('.watchBtn').click();await card.locator('.watchSearch').fill('BTCUSDT');
+   const count=await card.locator('.watchItem').count();assert.ok(count>0);
+   await card.locator('.watchBtn').click();return count;
+  });
+  await check(label+' indicator menu and render',async()=>{
+   await card.locator('.indBtn').click();
+   for(const k of ['vector','speed','momfusion','frank'])await card.locator('input[data-x="'+k+'"]').check();
+   const info=await page.evaluate(()=>({selected:[...cards[0].el.querySelectorAll('input[data-x]:checked')].map(x=>x.dataset.x),momentum:!!cards[0].momCh,frank:!!cards[0].frankCh}));
+   assert.ok(info.momentum&&info.frank);
+   for(const k of ['vector','speed','momfusion','frank'])await card.locator('input[data-x="'+k+'"]').uncheck();
+   await card.locator('.indBtn').click();return info;
+  });
+  for(const tf of ['30m','1d'])await check(label+' timeframe '+tf,async()=>{
+   await card.locator('.tf').selectOption(tf);
+   await page.waitForFunction(tf=>cards[0].interval===tf&&cards[0].cjHistoryQuality&&cards[0].data.length>0,tf);
+   return page.evaluate(()=>({quality:cards[0].cjHistoryQuality.status,count:cards[0].data.length}));
+  });
+  await check(label+' fullscreen toggle',async()=>{
+   await card.locator('.fs').click();assert.ok(await card.evaluate(e=>e.classList.contains('fullscreen')));
+   await card.locator('.fs').click();assert.ok(!await card.evaluate(e=>e.classList.contains('fullscreen')));
+  });
+  await check(label+' scanner open',async()=>{
+   await card.locator('.scanBtn').click();assert.ok(await card.locator('.scanDrawer').isVisible());
+   await card.locator('.scanBtn').click();
+  });
+  await ctx.close();
+ }
+}finally{await browser.close();report.status=report.checks.some(c=>c.status==='FAIL')||report.pageErrors.length?'FAIL_OR_INCOMPLETE':'FIXTURE_SMOKE_PASS';await writeFile('cj-beta-ui-audit.json',JSON.stringify(report,null,2));console.log('CJ_BETA_AUDIT '+JSON.stringify(report));if(report.status!=='FIXTURE_SMOKE_PASS')process.exitCode=1;}
