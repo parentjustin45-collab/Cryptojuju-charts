@@ -37,7 +37,7 @@ export async function verifyCompletedDailyPilot(db,proof=DAILY_PROOF){
  need(Number(count.rows[0].n)===detail.pages+2,'PRIOR_DAILY_ARCHIVE_COUNT');
  return {status:'PRIOR_DAILY_VERIFIED',receiptSha256:proof.receiptSha,archiveId:r.archiveId,detailArchiveId:r.detailArchiveId,parentReportSha256:r.archiveReportSha256,detailReportSha256:r.detailReportSha256,bars:parent.segment.bars,simulations:39,labels:Object.values(detail.counts).reduce((a,b)=>a+b,0),pages:detail.pages,archiveRows:detail.pages+2,attempts:q.rows[0].attempts,noTrainingExport:true,paidCalls:0};
 }
-export function approvedMissionPlan(env=process.env){
+export function approvedMissionPlan(env=process.env,priorProof=DAILY_PROOF){
  if(flags.some(k=>env[k]!=='1'))return null;
  const raw=env.CJ_SEGMENT_STREAM_MISSION_PLAN,hash=env.CJ_SEGMENT_STREAM_MISSION_APPROVED_SHA;
  need(typeof raw==='string'&&raw.length<=8192&&hex(hash)&&sha(raw)===hash,'MISSION_APPROVAL_SHA');
@@ -45,7 +45,7 @@ export function approvedMissionPlan(env=process.env){
  need(p.protocol===VERSION&&Array.isArray(p.jobs)&&p.jobs.length>=1&&p.jobs.length<=3,'MISSION_PLAN_SCOPE');
  const jobs=p.jobs.map((j,priority)=>{
   const long=j.timeframe==='4h';
-  if(long)need(p.jobs.length===1&&j.symbol==='BTCUSDT'&&j.segmentIndex===0&&env.CJ_HISTORICAL_SEGMENT_STATE_STREAM_ENABLED==='1'&&j.priorReceiptSha256===DAILY_PROOF.receiptSha&&hex(j.expectedArchiveId),'MISSION_LONG_SCOPE');
+  if(long)need(p.jobs.length===1&&j.symbol==='BTCUSDT'&&j.segmentIndex===0&&env.CJ_HISTORICAL_SEGMENT_STATE_STREAM_ENABLED==='1'&&j.priorReceiptSha256===priorProof.receiptSha&&hex(j.expectedArchiveId),'MISSION_LONG_SCOPE');
   need(j.exchange==='BITUNIX'&&FIVE_CRYPTO_SYMBOLS.includes(j.symbol)&&(j.timeframe==='1d'||long)&&j.mode==='frozen'&&Number.isSafeInteger(j.segmentIndex)&&j.segmentIndex>=0&&hex(j.manifestSha256)&&hex(j.baselineReportSha256)&&Object.keys(j).length===(long?9:7),'MISSION_JOB_SCOPE');
   const body=JSON.stringify([VERSION,j.exchange,j.symbol,j.timeframe,j.mode,j.segmentIndex,j.manifestSha256,j.baselineReportSha256,...(long?[j.expectedArchiveId,j.priorReceiptSha256]:[])]);
   return {...j,id:sha(body),priority};
@@ -121,17 +121,17 @@ export async function finishMission(db,plan,j,result){
  need(q.rowCount===1,'MISSION_LEASE_LOST');
  return {status:next,missionId:j.id,archiveId:ok?result.id:null,detailArchiveId:ok?result.detailId:null,receiptSha256:sha(report),paidCalls:0,noTrading:true,noTrainingExport:true};
 }
-export async function runSegmentMissionTick(pool,now,{env=process.env,completed=0}={}){
+export async function runSegmentMissionTick(pool,now,{env=process.env,completed=0,priorProof=DAILY_PROOF}={}){
  const slot=missionSlot(now,completed);
  if(!slot)return {status:'MISSION_NOT_IDLE_SLOT',paidCalls:0};
- const plan=approvedMissionPlan(env);
+ const plan=approvedMissionPlan(env,priorProof);
  if(!plan)return {status:'MISSION_DISABLED',paidCalls:0};
  const gate=await completeAuditGate(pool);
  if(!gate.complete)return {status:'MISSION_AWAITING_COMPLETE_AUDIT',verifiedUnits:gate.verifiedUnits,targetUnits:gate.targetUnits,paidCalls:0};
  if(process.memoryUsage().rss>=220*1048576)return {status:'MISSION_PAUSED_MEMORY',paidCalls:0};
  const q=await pool.query('SELECT pg_database_size(current_database())::bigint AS bytes');
  if(storageState(Number(q.rows[0]?.bytes),storageBudget(env)).warning)return {status:'MISSION_PAUSED_STORAGE',paidCalls:0};
- if(plan.jobs.some(j=>j.timeframe==='4h'))await verifyCompletedDailyPilot(pool);
+ if(plan.jobs.some(j=>j.timeframe==='4h'))await verifyCompletedDailyPilot(pool,priorProof);
  await initializeMissionQueue(pool,plan);
  const job=await claimMission(pool,plan,slot);
  if(!job)return {status:'MISSION_NO_DUE_WORK',paidCalls:0};
