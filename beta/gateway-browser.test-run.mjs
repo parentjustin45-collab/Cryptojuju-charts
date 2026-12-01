@@ -39,6 +39,17 @@ try{
  assert.deepEqual(diagnostics.negative.sort(),["Frames","Watchlist"]);
  assert.equal(diagnostics.restoredFail,0);assert.ok(diagnostics.green);
  console.log("CJ_BETA_AUTOTEST_SCOPE "+JSON.stringify(diagnostics));
+ await page.locator('#grid .card').first().locator('.cjReviewButton').click();
+ await page.getByRole('button',{name:'Choisir original'}).click();
+ const point=await page.evaluate(()=>{const o=cards[0];const b=o.data.at(-4),e=o.el.querySelector('.chart').getBoundingClientRect();return {x:e.left+o.ch.timeScale().timeToCoordinate(b.time),y:e.top+o.cs.priceToCoordinate(b.close)}});
+ await page.mouse.click(point.x,point.y);
+ await page.getByRole('button',{name:'Enregistrer brouillon'}).click();
+ const draft=await page.evaluate(()=>JSON.parse(localStorage.getItem('cryptojuju.beta.call-review.drafts.v1')||'[]'));
+ assert.equal(draft.length,1);assert.equal(draft[0].status,'PENDING_REVIEW');assert.ok(draft[0].original&&draft[0].desired===null);
+ await page.getByRole('button',{name:'Afficher export JSON'}).click();
+ assert.match(await page.getByLabel('Export JSON des brouillons').inputValue(),/HUMAN_REPORTED/);
+ await page.getByRole('button',{name:'Fermer',exact:true}).click();
+ console.log('CJ_CALL_REVIEW_DRAFT_FIXTURE '+JSON.stringify({count:draft.length,status:draft[0].status,localOnly:true}));
  assert.equal(attempts,4);assert.equal(upstream,3);assert.deepEqual(errors,[]);assert.deepEqual(external,[]);console.log('CJ_PRIVATE_BETA_BROWSER '+JSON.stringify({status:'PASS',...state,cipher:true,upstream,attempts,externalHttp:external.length,pageErrors:errors.length}));
  await ctx.close();
 }finally{await browser.close();await new Promise(r=>server.close(r));}

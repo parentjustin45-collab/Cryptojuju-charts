@@ -111,6 +111,8 @@ export function prepareBetaHtml(original){
  if(marketStart<0||marketEnd<0)throw Error('BETA_TICKER_CONTRACT');
  s=s.slice(0,marketStart)+`  const jobs=[['Bitunix',CRYPTOJUJU_API+'/api/bitunix/proxy?url='+encodeURIComponent('https://fapi.bitunix.com/api/v1/futures/market/tickers')]];
 `+s.slice(marketEnd);
+ const buildSha256=createHash('sha256').update(original).digest('hex');
+ rep('</script></body></html>',"\nimport('/beta/call-review-ui.mjs').then(m=>m.initCallReview(cards,"+JSON.stringify(buildSha256)+")).catch(()=>console.error('Call review module unavailable'));\n</script></body></html>");
  const scripts=[...s.matchAll(/<script>([\s\S]*?)<\/script>/g)];
  if(scripts.length!==1)throw Error('BETA_SCRIPT_CONTRACT');
  const hash=createHash('sha256').update(scripts[0][1]).digest('base64');
@@ -118,6 +120,8 @@ export function prepareBetaHtml(original){
  return {html:s,csp};
 }
 const assetPaths=new Map([
+ ['/beta/call-review-contract.mjs','beta/call-review-contract.mjs'],
+ ['/beta/call-review-ui.mjs','beta/call-review-ui.mjs'],
  ['/backtest/agents/cj-cipher-beta-input.mjs','backtest/agents/cj-cipher-beta-input.mjs'],
  ['/backtest/agents/cj-cipher-wavetrend-v1.mjs','backtest/agents/cj-cipher-wavetrend-v1.mjs'],
  ['/assets/lightweight-charts.js','beta/node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.js']

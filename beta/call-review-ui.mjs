@@ -1,0 +1,34 @@
+import {VERSION,INDICATORS,validateReview,selectedCandle} from './call-review-contract.mjs';
+const KEY='cryptojuju.beta.call-review.drafts.v1';
+const make=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e};
+const read=()=>{const a=JSON.parse(localStorage.getItem(KEY)||'[]');if(!Array.isArray(a)||a.length>100)throw Error('DRAFT_STORAGE_INVALID');return a};
+export function initCallReview(cards,buildSha256){
+ const style=make('style');style.textContent='.cjReviewButton{flex-shrink:0}.cjReviewDialog{position:fixed;z-index:600;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 20px));max-height:85dvh;overflow:auto;padding:14px;border:1px solid #29583c;background:#07110b;color:#dceade;border-radius:12px;box-sizing:border-box}.cjReviewDialog label{display:block;margin:8px 0}.cjReviewDialog select,.cjReviewDialog textarea{display:block;width:100%;box-sizing:border-box;min-height:36px}.cjReviewDialog button{margin:4px 4px 4px 0;min-height:36px}.cjReviewDialog p{font-size:12px;line-height:1.4}.cjReviewPick{position:fixed;z-index:600;bottom:25px;left:10px;right:10px;background:#092416;color:#ecfff0;padding:8px;border:1px solid #39ff88;border-radius:8px}.cjReviewDialog[hidden],.cjReviewPick[hidden]{display:none}';document.head.append(style);
+ const d=make('section'),pick=make('div');d.className='cjReviewDialog';d.hidden=true;d.setAttribute('role','dialog');d.setAttribute('aria-label','Évaluation des calls');pick.className='cjReviewPick';pick.hidden=true;document.body.append(d,pick);
+ let panel=null,scope=null,original=null,desired=null,picking=null;
+ const title=make('h3','🎯 Évaluation des calls'),scopeText=make('p'),note=make('p','Brouillon local sur cet appareil. Pas encore envoyé à PostgreSQL ni aux agents. Évite les informations personnelles.');d.append(title,scopeText,note);
+ function select(label,values){const l=make('label',label),s=make('select');for(const [v,n] of values){const op=make('option',n);op.value=v;s.append(op)}l.append(s);d.append(l);return s;}
+ const indicator=select('Indicateur',Object.entries(INDICATORS)),direction=select('Direction',[['LONG','LONG / haussier'],['SHORT','SHORT / baissier']]),rating=select('Évaluation',[['excellent','Excellent'],['early','Trop tôt'],['late','Trop tard'],['wrong','Mauvais call'],['move','Déplacer le call'],['missing','Call manquant']]);
+ const times=make('p'),msg=make('p');msg.setAttribute('role','status');
+ const button=(label,fn)=>{const x=make('button',label);x.type='button';x.addEventListener('click',fn);return x};
+ const timeLabel=b=>b?new Date(b.time*1000).toLocaleString('fr-CA',{timeZone:'America/Toronto'}):'Non choisie';
+ const current=()=>panel&&!panel.cjSuspended&&!panel.cjLoading&&scope.symbol===panel.el.querySelector('.sym').value&&scope.timeframe===panel.interval&&scope.loadToken===panel.loadToken;
+ function update(){times.textContent='Original : '+timeLabel(original)+' | Souhaité : '+timeLabel(desired);originalButton.disabled=rating.value==='missing';desiredButton.disabled=!['early','late','move','missing'].includes(rating.value);}
+ function choose(kind){if(!current()){msg.textContent='Marché changé. Ouvre une nouvelle évaluation.';return;}picking=kind;d.hidden=true;pick.hidden=false;pick.firstChild.textContent='Touche la chandelle fermée '+(kind==='original'?'du call original':'où tu souhaites le call')+'. ';}
+ const originalButton=button('Choisir original',()=>choose('original')),desiredButton=button('Choisir souhaité',()=>choose('desired'));d.append(originalButton,desiredButton,times);
+ const label=make('label','Commentaire (facultatif)'),comment=make('textarea');comment.maxLength=500;label.append(comment);d.append(label);
+ const output=make('textarea');output.readOnly=true;output.hidden=true;output.rows=5;output.setAttribute('aria-label','Export JSON des brouillons');
+ d.append(button('Enregistrer brouillon',()=>{try{
+  if(!current())throw Error('Marché changé — recommence');
+  const record=validateReview({protocol:VERSION,id:crypto.randomUUID(),buildSha256,exchange:'BITUNIX',symbol:scope.symbol,timeframe:scope.timeframe,indicator:indicator.value,indicatorVersion:INDICATORS[indicator.value],direction:direction.value,rating:rating.value,original,desired,createdAt:Date.now(),comment:comment.value});
+  const list=read();if(list.length>=100)throw Error('Limite de 100 brouillons — exporte avant de continuer');
+  list.push(record);localStorage.setItem(KEY,JSON.stringify(list));msg.textContent='Brouillon enregistré localement ('+list.length+'). Non transmis aux agents.';original=desired=null;comment.value='';update();
+ }catch(e){msg.textContent='Non enregistré : '+e.message;}}),button('Afficher export JSON',()=>{try{output.value=JSON.stringify(read(),null,2);output.hidden=false;output.focus();output.select();}catch(e){msg.textContent=e.message}}),button('Fermer',()=>{d.hidden=true;pick.hidden=true;picking=null;}),msg,output);
+ rating.onchange=()=>{if(rating.value==='missing')original=null;if(!['early','late','move','missing'].includes(rating.value))desired=null;update()};
+ pick.append(make('span'),button('Annuler',()=>{picking=null;pick.hidden=true;d.hidden=false}));
+ for(const o of cards){
+  const trigger=button('🎯',()=>{panel=o;scope={symbol:o.el.querySelector('.sym').value,timeframe:o.interval,loadToken:o.loadToken};original=desired=null;comment.value='';msg.textContent='';output.hidden=true;scopeText.textContent=scope.symbol+' • '+scope.timeframe+' • Bitunix';d.hidden=false;update();});
+  trigger.className='cjReviewButton';trigger.title='Évaluer un call';trigger.setAttribute('aria-label','Évaluer un call');o.el.querySelector('.toolbar').append(trigger);
+  o.ch.subscribeClick(p=>{if(picking&&panel===o){try{if(!current())throw Error('Marché changé');const b=selectedCandle(o,p.time);if(picking==='original')original=b;else desired=b;msg.textContent='Chandelle sélectionnée.';}catch(e){msg.textContent='Sélection refusée : '+e.message;}picking=null;pick.hidden=true;d.hidden=false;update();}});
+ }
+}
