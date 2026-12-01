@@ -15,7 +15,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --prefix beta --no-audit --no-fund --no-package-lock
+      - run: npm install --prefix beta --no-audit --no-fund --package-lock --ignore-scripts
+      - run: cat beta/package-lock.json
+      - name: Generate ephemeral TLS certificate for local HTTPS acceptance
+        run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/cj-beta-key.pem -out /tmp/cj-beta-cert.pem -days 1 -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' >/dev/null 2>&1
+          echo "CJ_TEST_TLS_KEY=/tmp/cj-beta-key.pem" >> "$GITHUB_ENV"
+          echo "CJ_TEST_TLS_CERT=/tmp/cj-beta-cert.pem" >> "$GITHUB_ENV"
       - run: node --test beta/gateway.test.mjs
       - run: cd beta && npx playwright install chromium --only-shell
       - run: node beta/gateway-browser.test-run.mjs
