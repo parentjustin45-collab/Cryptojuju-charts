@@ -41,8 +41,9 @@ try{
  console.log("CJ_BETA_AUTOTEST_SCOPE "+JSON.stringify(diagnostics));
  await page.locator('#grid .card').first().locator('.cjReviewButton').click();
  await page.getByRole('button',{name:'Choisir original'}).click();
- const point=await page.evaluate(()=>{const o=cards[0];const b=o.data.at(-4),e=o.el.querySelector('.chart').getBoundingClientRect();return {x:e.left+o.ch.timeScale().timeToCoordinate(b.time),y:e.top+o.cs.priceToCoordinate(b.close)}});
- await page.mouse.click(point.x,point.y);
+ const picker=page.getByLabel('Heure de la chandelle fermée');
+ const options=await picker.locator('option').count();assert.ok(options>=480);
+ await picker.selectOption({index:3});
  await page.getByRole('button',{name:'Enregistrer brouillon'}).click();
  const draft=await page.evaluate(()=>JSON.parse(localStorage.getItem('cryptojuju.beta.call-review.drafts.v1')||'[]'));
  assert.equal(draft.length,1);assert.equal(draft[0].status,'PENDING_REVIEW');assert.ok(draft[0].original&&draft[0].desired===null);

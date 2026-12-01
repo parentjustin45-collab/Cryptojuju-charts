@@ -14,7 +14,14 @@ export function initCallReview(cards,buildSha256){
  const timeLabel=b=>b?new Date(b.time*1000).toLocaleString('fr-CA',{timeZone:'America/Toronto'}):'Non choisie';
  const current=()=>panel&&!panel.cjSuspended&&!panel.cjLoading&&scope.symbol===panel.el.querySelector('.sym').value&&scope.timeframe===panel.interval&&scope.loadToken===panel.loadToken;
  function update(){times.textContent='Original : '+timeLabel(original)+' | Souhaité : '+timeLabel(desired);originalButton.disabled=rating.value==='missing';desiredButton.disabled=!['early','late','move','missing'].includes(rating.value);}
- function choose(kind){if(!current()){msg.textContent='Marché changé. Ouvre une nouvelle évaluation.';return;}picking=kind;d.hidden=true;pick.hidden=false;pick.firstChild.textContent='Touche la chandelle fermée '+(kind==='original'?'du call original':'où tu souhaites le call')+'. ';}
+ function acceptTime(time){
+  try{if(!current())throw Error('Marché changé');const b=selectedCandle(panel,time);if(picking==='original')original=b;else desired=b;msg.textContent='Chandelle sélectionnée.';}catch(e){msg.textContent='Sélection refusée : '+e.message;}
+  picking=null;pick.hidden=true;d.hidden=false;update();
+ }
+ function choose(kind){if(!current()){msg.textContent='Marché changé. Ouvre une nouvelle évaluation.';return;}picking=kind;panel.el.querySelector('.drawer')?.classList.remove('open');d.hidden=true;pick.hidden=false;pick.firstChild.textContent='Touche la chandelle fermée '+(kind==='original'?'du call original':'où tu souhaites le call')+' ou choisis son heure. ';
+  pickSelect.replaceChildren();const prompt=make('option','Choisir une heure');prompt.value='';pickSelect.append(prompt);
+  for(const b of panel.data.slice().reverse()){try{const valid=selectedCandle(panel,b.time);const op=make('option',timeLabel(valid));op.value=String(valid.time);pickSelect.append(op)}catch{}}
+ }
  const originalButton=button('Choisir original',()=>choose('original')),desiredButton=button('Choisir souhaité',()=>choose('desired'));d.append(originalButton,desiredButton,times);
  const label=make('label','Commentaire (facultatif)'),comment=make('textarea');comment.maxLength=500;label.append(comment);d.append(label);
  const output=make('textarea');output.readOnly=true;output.hidden=true;output.rows=5;output.setAttribute('aria-label','Export JSON des brouillons');
@@ -25,10 +32,11 @@ export function initCallReview(cards,buildSha256){
   list.push(record);localStorage.setItem(KEY,JSON.stringify(list));msg.textContent='Brouillon enregistré localement ('+list.length+'). Non transmis aux agents.';original=desired=null;comment.value='';update();
  }catch(e){msg.textContent='Non enregistré : '+e.message;}}),button('Afficher export JSON',()=>{try{output.value=JSON.stringify(read(),null,2);output.hidden=false;output.focus();output.select();}catch(e){msg.textContent=e.message}}),button('Fermer',()=>{d.hidden=true;pick.hidden=true;picking=null;}),msg,output);
  rating.onchange=()=>{if(rating.value==='missing')original=null;if(!['early','late','move','missing'].includes(rating.value))desired=null;update()};
- pick.append(make('span'),button('Annuler',()=>{picking=null;pick.hidden=true;d.hidden=false}));
+ const pickSelect=make('select');pickSelect.setAttribute('aria-label','Heure de la chandelle fermée');pickSelect.style.maxWidth='100%';pickSelect.addEventListener('change',()=>{if(pickSelect.value&&picking)acceptTime(Number(pickSelect.value))});
+ pick.append(make('span'),pickSelect,button('Annuler',()=>{picking=null;pick.hidden=true;d.hidden=false}));
  for(const o of cards){
   const trigger=button('🎯',()=>{panel=o;scope={symbol:o.el.querySelector('.sym').value,timeframe:o.interval,loadToken:o.loadToken};original=desired=null;comment.value='';msg.textContent='';output.hidden=true;scopeText.textContent=scope.symbol+' • '+scope.timeframe+' • Bitunix';d.hidden=false;update();});
   trigger.className='cjReviewButton';trigger.title='Évaluer un call';trigger.setAttribute('aria-label','Évaluer un call');o.el.querySelector('.toolbar').append(trigger);
-  o.ch.subscribeClick(p=>{if(picking&&panel===o){try{if(!current())throw Error('Marché changé');const b=selectedCandle(o,p.time);if(picking==='original')original=b;else desired=b;msg.textContent='Chandelle sélectionnée.';}catch(e){msg.textContent='Sélection refusée : '+e.message;}picking=null;pick.hidden=true;d.hidden=false;update();}});
+  o.ch.subscribeClick(p=>{if(picking&&panel===o&&typeof p.time==='number')acceptTime(p.time);});
  }
 }
