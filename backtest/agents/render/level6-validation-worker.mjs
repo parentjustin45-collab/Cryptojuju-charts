@@ -10,7 +10,7 @@ import {verifiedParent} from './adaptive-research.mjs';
 import {experimentChannel,RULES} from './autonomous-rule-candidates.mjs';
 import {VERSION,freezeSpec,evaluateFrozen,sha} from './level6-validation.mjs';
 import {storageState} from './storage-policy.mjs';
-import {inspectValidationReceipt} from './validation-readback-diagnostic.mjs';
+import {inspectValidationReceipt,classifyValidationReceipt} from './validation-readback-diagnostic.mjs';
 const need=(v,m)=>{if(!v)throw Error(m)},same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const engineSha=sha(JSON.stringify(await Promise.all(['level6-validation.mjs','level6-confluence.mjs','autonomous-rule-candidates.mjs','historical-single-change-experiments.mjs','state-pivot-observer.mjs','../../vector-ait-v1.mjs','../../momentum-fusion-v1.mjs','../../speed-candle-v3.mjs','../cj-cipher-wavetrend-v1.mjs','../frank-test-v22-research.mjs'].map(async p=>sha(await readFile(new URL(p,import.meta.url)))))));
 const con=(symbol,timeframe,trainingSha,dataset='historical_holdout')=>({kind:'confluence',symbol,timeframe,trainingSha,dataset,candidate:'quorum3',baseline:'union'});
@@ -59,12 +59,13 @@ export async function runValidationPilot(db){
  const lock=await db.connect();
  try{
   const acquired=await lock.query("SELECT pg_try_advisory_lock(650065) AS ok");if(!acquired.rows[0]?.ok)return {status:'VALIDATION_BUSY',paidCalls:0};
+  let archivedReceipts=0,currentReceipts=0;
   for(const c of CASES){
    const key=VERSION+'|'+c.kind+'|'+c.symbol+'|'+c.timeframe+'|'+c.dataset;
    const prior=await lock.query('SELECT r.report,trim(r.report_sha256) AS sha,f.manifest,trim(f.manifest_sha256) AS manifest_sha FROM cj_l6_validation_reports r JOIN cj_l6_validation_freezes f USING(id) WHERE r.id=$1',[key]);
    if(prior.rowCount){
-    const p=prior.rows[0],checks=inspectValidationReceipt(p,engineSha);
-    if(!checks.ok){
+    const p=prior.rows[0],checks=classifyValidationReceipt(key,p,engineSha);
+    if(!checks.accepted){
      // Diagnose every archived receipt using SELECT only. Never evaluate or repair.
      const audit=await lock.query('SELECT r.id,r.report,trim(r.report_sha256) AS sha,f.manifest,trim(f.manifest_sha256) AS manifest_sha FROM cj_l6_validation_reports r JOIN cj_l6_validation_freezes f USING(id) ORDER BY r.id');
      const expected=new Set(CASES.map(c=>VERSION+'|'+c.kind+'|'+c.symbol+'|'+c.timeframe+'|'+c.dataset));
@@ -72,6 +73,7 @@ export async function runValidationPilot(db){
      console.log('CJ_L6_VALIDATION_READBACK_DIAGNOSTIC '+JSON.stringify({failedCase:key,expectedCases:CASES.length,observedCases:receipts.length,engineSha,receipts,noWrites:true,noRetuning:true,paidCalls:0}));
      throw Error('VALIDATION_READBACK');
     }
+    if(checks.mode==='EXACT_ARCHIVED_ENGINE_RECEIPT')archivedReceipts++;else currentReceipts++;
     continue;
    }
    const {archive,target,training,sourceSha,baselineSha}=await loadTraining(lock,c);
@@ -101,6 +103,6 @@ export async function runValidationPilot(db){
    }catch(e){await lock.query('ROLLBACK');throw e;}
    return {status:'FROZEN_VALIDATION_VERIFIED',symbol:c.symbol,timeframe:c.timeframe,dataset:c.dataset,kind:c.kind,channel:c.channel??null,freezeId:frozen.id,reportSha256:hash,decision:report.decision,baseline:report.baseline,candidate:report.candidate,foldWins:report.foldWins,evaluationBars:report.evaluationBars,regimes:report.regimes,dataExposure:report.dataExposure,independentProspective:false,noRetuning:true,noPromotion:true,noTrading:true,paidCalls:0};
   }
-  return {status:'FROZEN_VALIDATION_PILOTS_COMPLETE',cases:CASES.length,noPromotion:true,paidCalls:0};
+  return {status:'FROZEN_VALIDATION_PILOTS_COMPLETE',cases:CASES.length,archivedReceipts,currentReceipts,archivedOnly:archivedReceipts>0,noReplay:true,noPromotion:true,paidCalls:0};
  }finally{try{await lock.query('SELECT pg_advisory_unlock(650065)')}finally{lock.release()}}
 }

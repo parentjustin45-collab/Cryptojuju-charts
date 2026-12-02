@@ -44,6 +44,7 @@ import {runAdvancedPilot} from './level6-advanced-pilot.mjs';
 import {runThresholdPilot} from './level6-threshold-pilot.mjs';
 import {runConfluencePilot} from './level6-confluence-pilot.mjs';
 import {runValidationPilot} from './level6-validation-worker.mjs';
+import {createDrainableCycle} from './drainable-cycle.mjs';
 import {runForemanObservation} from './level6-foreman.mjs';
 import {dryRunForemanAi,runForemanAi} from './level6-foreman-ai.mjs';
 import {runDispatchShadow} from './level6-foreman-dispatch-shadow.mjs';
@@ -580,9 +581,10 @@ export async function main(){
   const port=Number(process.env.PORT??10000);
   if(http)await new Promise(resolve=>http.listen(port,'0.0.0.0',resolve));
   console.log('CJ_AGENT_RUNTIME_DETERMINISTIC '+(http?'port='+port:'embedded=true'));
-  const timer=setInterval(()=>{void tick();},60000);
+  const lifecycle=createDrainableCycle(tick,()=>db.end());
+  const timer=setInterval(()=>{void lifecycle.tick();},60000);
   timer.unref();
-  await tick();
+  await lifecycle.tick();
   // Optional ONE guarded bootstrap pass on redeploy, for initial validation.
   // Independent of hourly agent status; never blocks the public API listener.
   if(process.env.CJ_HISTORICAL_BRIDGE_ENABLED==='1' &&
@@ -799,7 +801,7 @@ export async function main(){
     }catch(e){console.error('CJ_HISTORICAL_INTEGRITY_AUDIT_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'AUDIT_BLOCKED'));}
     finally{busy=false;}
   }
-  const stop=async()=>{clearInterval(timer);http?.close();await db.end();};
+  const stop=async()=>{clearInterval(timer);http?.close();console.log('CJ_AGENT_SHUTDOWN_DRAIN_START');try{await lifecycle.stop();console.log('CJ_AGENT_SHUTDOWN_DRAIN_COMPLETE');}catch(e){console.error('CJ_AGENT_SHUTDOWN_DRAIN_ERROR '+String(e?.message??e).slice(0,180));}};
   process.once('SIGTERM',()=>{void stop();});
   process.once('SIGINT',()=>{void stop();});
 }

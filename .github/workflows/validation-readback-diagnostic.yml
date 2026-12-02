@@ -16,5 +16,5 @@ jobs:
         with:
           node-version: '22'
       - run: node --check backtest/agents/render/level6-validation-worker.mjs
-      - run: node --test backtest/agents/render/level6-validation.test.mjs backtest/agents/render/validation-readback-diagnostic.test.mjs
+      - run: node --test backtest/agents/render/level6-validation.test.mjs backtest/agents/render/validation-readback-diagnostic.test.mjs backtest/agents/render/drainable-cycle.test.mjs backtest/agents/render/doge-targeted-repair.test.mjs
       - run: node backtest/agents/render/validation-engine-fingerprints.mjs
