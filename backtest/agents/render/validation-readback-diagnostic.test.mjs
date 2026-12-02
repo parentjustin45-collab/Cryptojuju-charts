@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {createHash} from 'node:crypto';import {inspectValidationReceipt} from './validation-readback-diagnostic.mjs';
+const sha=x=>createHash('sha256').update(x).digest('hex'),a='a'.repeat(64),b='b'.repeat(64),id='c'.repeat(64);
+const report=JSON.stringify({freezeId:id,noRetuning:true,noPromotion:true}),manifest=JSON.stringify({id,spec:{engineSha:a}}),p={report,manifest,sha:sha(report),manifest_sha:sha(manifest)};
+test('unchanged receipts pass, historical engine mismatch is isolated',()=>{assert.equal(inspectValidationReceipt(p,a).ok,true);const d=inspectValidationReceipt(p,b);assert.equal(d.ok,false);assert.deepEqual(Object.entries(d.checks).filter(([k,v])=>!v),[['engineMatch',false]]);assert.equal(d.archivedEngineSha,a);});
+test('tampered data and missing links remain rejected',()=>{assert.equal(inspectValidationReceipt({...p,report:report+' '},a).checks.reportHash,false);assert.equal(inspectValidationReceipt({...p,manifest:'{}',manifest_sha:sha('{}')},a).checks.freezeLink,false);assert.equal(inspectValidationReceipt({...p,report:'not json'},a).ok,false);});

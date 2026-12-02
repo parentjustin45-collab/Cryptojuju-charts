@@ -1,0 +1,20 @@
+name: Validation readback diagnostic gate
+on:
+  push:
+    branches: [dev/validation-readback-diagnostic]
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check backtest/agents/render/level6-validation-worker.mjs
+      - run: node --test backtest/agents/render/level6-validation.test.mjs backtest/agents/render/validation-readback-diagnostic.test.mjs
+      - run: node backtest/agents/render/validation-engine-fingerprints.mjs

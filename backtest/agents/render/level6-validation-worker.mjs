@@ -10,6 +10,7 @@ import {verifiedParent} from './adaptive-research.mjs';
 import {experimentChannel,RULES} from './autonomous-rule-candidates.mjs';
 import {VERSION,freezeSpec,evaluateFrozen,sha} from './level6-validation.mjs';
 import {storageState} from './storage-policy.mjs';
+import {inspectValidationReceipt} from './validation-readback-diagnostic.mjs';
 const need=(v,m)=>{if(!v)throw Error(m)},same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const engineSha=sha(JSON.stringify(await Promise.all(['level6-validation.mjs','level6-confluence.mjs','autonomous-rule-candidates.mjs','historical-single-change-experiments.mjs','state-pivot-observer.mjs','../../vector-ait-v1.mjs','../../momentum-fusion-v1.mjs','../../speed-candle-v3.mjs','../cj-cipher-wavetrend-v1.mjs','../frank-test-v22-research.mjs'].map(async p=>sha(await readFile(new URL(p,import.meta.url)))))));
 const con=(symbol,timeframe,trainingSha,dataset='historical_holdout')=>({kind:'confluence',symbol,timeframe,trainingSha,dataset,candidate:'quorum3',baseline:'union'});
@@ -61,7 +62,18 @@ export async function runValidationPilot(db){
   for(const c of CASES){
    const key=VERSION+'|'+c.kind+'|'+c.symbol+'|'+c.timeframe+'|'+c.dataset;
    const prior=await lock.query('SELECT r.report,trim(r.report_sha256) AS sha,f.manifest,trim(f.manifest_sha256) AS manifest_sha FROM cj_l6_validation_reports r JOIN cj_l6_validation_freezes f USING(id) WHERE r.id=$1',[key]);
-   if(prior.rowCount){const p=prior.rows[0],r=JSON.parse(p.report),f=JSON.parse(p.manifest);need(sha(p.report)===p.sha&&sha(p.manifest)===p.manifest_sha&&r.freezeId===f.id&&r.noRetuning===true&&r.noPromotion===true&&f.spec.engineSha===engineSha,'VALIDATION_READBACK');continue;}
+   if(prior.rowCount){
+    const p=prior.rows[0],checks=inspectValidationReceipt(p,engineSha);
+    if(!checks.ok){
+     // Diagnose every archived receipt using SELECT only. Never evaluate or repair.
+     const audit=await lock.query('SELECT r.id,r.report,trim(r.report_sha256) AS sha,f.manifest,trim(f.manifest_sha256) AS manifest_sha FROM cj_l6_validation_reports r JOIN cj_l6_validation_freezes f USING(id) ORDER BY r.id');
+     const expected=new Set(CASES.map(c=>VERSION+'|'+c.kind+'|'+c.symbol+'|'+c.timeframe+'|'+c.dataset));
+     const receipts=audit.rows.filter(row=>expected.has(row.id)).map(row=>({caseId:row.id,...inspectValidationReceipt(row,engineSha)}));
+     console.log('CJ_L6_VALIDATION_READBACK_DIAGNOSTIC '+JSON.stringify({failedCase:key,expectedCases:CASES.length,observedCases:receipts.length,engineSha,receipts,noWrites:true,noRetuning:true,paidCalls:0}));
+     throw Error('VALIDATION_READBACK');
+    }
+    continue;
+   }
    const {archive,target,training,sourceSha,baselineSha}=await loadTraining(lock,c);
    const frozen=freezeSpec({...c,sourceSha,baselineSha,engineSha,priceStep:archive.priceStep,trainingStart:target.startMs,trainingEndExclusive:archive.holdoutStartTime,evaluationScope:c.dataset==='older_reserved'?'complete verified listing-adjusted extension before training':c.dataset==='binance_transfer'?'matched Binance last 30 percent using Bitunix research tick':'same Bitunix final 30 percent; original descriptive outcomes previously computed'});
    const manifest=JSON.stringify(frozen),digest=sha(manifest);
