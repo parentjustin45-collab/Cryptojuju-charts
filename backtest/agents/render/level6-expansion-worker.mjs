@@ -60,7 +60,7 @@ export async function initializeExpansionQueue(db,plan,older=false){
  need(q.rows.length===jobs.length&&q.rows.every(r=>{const j=byId.get(r.id);return j&&r.symbol===j.symbol&&r.timeframe===j.timeframe&&Number(r.start_ms)===j.startMs&&Number(r.end_ms)===j.endMs&&Number(r.bars)===j.bars;}),'PERSISTED_PLAN_MISMATCH');
  return byId;
 }
-export async function runExpansionBatch(db,{limit=3,elapsedBudgetMs=45000,preflight=runExpansionPreflight,fetchWindow=fetchBitunixDataPilot,older=false,preferDogeRepair=process.env.CJ_DOGE_TARGETED_REPAIR_ENABLED==='1',fetchPage=makeBitunixFetchPage({fetchImpl:(url,opts)=>fetch(url,{...opts,signal:AbortSignal.timeout(12000),cache:'no-store',credentials:'omit'})})}={}){
+export async function runExpansionBatch(db,{limit=3,elapsedBudgetMs=45000,preflight=runExpansionPreflight,fetchWindow=fetchBitunixDataPilot,older=false,canonicalCount=true,preferDogeRepair=process.env.CJ_DOGE_TARGETED_REPAIR_ENABLED==='1',fetchPage=makeBitunixFetchPage({fetchImpl:(url,opts)=>fetch(url,{...opts,signal:AbortSignal.timeout(12000),cache:'no-store',credentials:'omit'})})}={}){
  need(Number.isInteger(limit)&&limit>=1&&limit<=6,'INVALID_BATCH');
  if(process.memoryUsage().rss>350*1024*1024)return {status:'PAUSED_MEMORY',noTrading:true};
  const plan=await preflight(db);if(!plan.admissionReady)return {status:'ADMISSION_PAUSED',reason:plan.status,projection:plan.projection,noTrading:true};
@@ -107,6 +107,6 @@ export async function runExpansionBatch(db,{limit=3,elapsedBudgetMs=45000,prefli
  }
  const q=await db.query("SELECT status,count(*)::int AS windows,coalesce(sum(bars),0)::int AS bars FROM cj_l6_expansion_windows WHERE protocol=$1 GROUP BY status",[protocol]);
  const verified=q.rows.find(x=>x.status==='VERIFIED');
- const total=await db.query('SELECT count(*)::bigint AS bars FROM cj_historical_candles');
- return {status:'EXPANSION_BATCH_COMPLETE',attempted:results.length,inserted:results.reduce((n,x)=>n+(x.inserted??0),0),verifiedBars:Number(verified?.bars??0),targetBars:older?OLDER_TARGET:plan.expectedNewBars,protocol,bitunixCanonicalRows:Number(total.rows[0]?.bars),counts:q.rows,samples:results,noTrading:true,noPromotion:true};
+ const total=canonicalCount?await db.query('SELECT count(*)::bigint AS bars FROM cj_historical_candles'):null;
+ return {status:'EXPANSION_BATCH_COMPLETE',attempted:results.length,inserted:results.reduce((n,x)=>n+(x.inserted??0),0),verifiedBars:Number(verified?.bars??0),targetBars:older?OLDER_TARGET:plan.expectedNewBars,protocol,bitunixCanonicalRows:total?Number(total.rows[0]?.bars):null,canonicalCountStatus:total?'EXACT':'DEFERRED_TO_HOURLY_AUDIT',counts:q.rows,samples:results,noTrading:true,noPromotion:true};
 }

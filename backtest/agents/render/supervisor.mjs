@@ -46,6 +46,7 @@ import {runConfluencePilot} from './level6-confluence-pilot.mjs';
 import {runValidationPilot} from './level6-validation-worker.mjs';
 import {createDrainableCycle} from './drainable-cycle.mjs';
 import {observePool,observePhase} from './pg-performance-observation.mjs';
+import {runXrpRepair} from './binance-xrp-repair.mjs';
 import {runForemanObservation} from './level6-foreman.mjs';
 import {dryRunForemanAi,runForemanAi} from './level6-foreman-ai.mjs';
 import {runDispatchShadow} from './level6-foreman-dispatch-shadow.mjs';
@@ -365,6 +366,10 @@ export async function main(){
     throw Error('No specialist explicitly enabled: set CJ_AGENT_ALLOWED_IDS');
   console.log('CJ_AGENT_ALLOWED_IDS '+allowedIds.join(','));
   const db=observePool(await initializeDb());
+  const expandBinance=async(opts={})=>{
+    if(process.env.CJ_XRP_COMPOSITE_REPAIR_ENABLED==='1')try{console.log('CJ_XRP_COMPOSITE_REPAIR '+JSON.stringify(await observePhase('XRP_COMPOSITE_REPAIR',()=>runXrpRepair(db))));}catch(e){console.error('CJ_XRP_COMPOSITE_REPAIR_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'REPAIR_BLOCKED'));}
+    return runBinanceExpansionBatch(db,opts);
+  };
   let busy=false,lastCycle=null,lastError=null;
   const tick=async()=>{
     if(busy)return;
@@ -466,7 +471,7 @@ export async function main(){
         catch(e){console.error('CJ_L6_PREFLIGHT_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'PREFLIGHT_BLOCKED'));}
       }
       if(process.env.CJ_L6_EXPANSION_ENABLED==='1'&&r.completed.length===0&&[39,49].includes(new Date().getUTCMinutes())){
-        try{console.log('CJ_L6_EXPANSION '+JSON.stringify(await observePhase('BITUNIX_IMPORT',()=>runExpansionBatch(db))));}
+        try{console.log('CJ_L6_EXPANSION '+JSON.stringify(await observePhase('BITUNIX_IMPORT',()=>runExpansionBatch(db,{canonicalCount:false}))));}
         catch(e){console.error('CJ_L6_EXPANSION_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'EXPANSION_BLOCKED'));}
       }
       if(process.env.CJ_L6_CROSS_EXCHANGE_ENABLED==='1'&&r.completed.length===0&&new Date().getUTCMinutes()===45){
@@ -563,7 +568,7 @@ export async function main(){
       }
       // Separate source, staggered between specialist slots; one busy gate.
       if(process.env.CJ_BINANCE_ARCHIVES_ENABLED==='1' && r.completed.length===0 && new Date().getUTCMinutes()%10===7){
-        try{const result=await runBinanceBatch(db);console.log('CJ_BINANCE_ARCHIVES '+JSON.stringify(result));if(process.env.CJ_BINANCE_EXPANSION_ENABLED==='1'&&result.status==='BINANCE_BATCH_COMPLETE'&&result.verifiedArchives===1775&&result.verifiedBars===1280806&&result.results.length===0)console.log('CJ_BINANCE_EXPANSION '+JSON.stringify(await observePhase('BINANCE_IMPORT',()=>runBinanceExpansionBatch(db))));}
+        try{const result=await runBinanceBatch(db);console.log('CJ_BINANCE_ARCHIVES '+JSON.stringify(result));if(process.env.CJ_BINANCE_EXPANSION_ENABLED==='1'&&result.status==='BINANCE_BATCH_COMPLETE'&&result.verifiedArchives===1775&&result.verifiedBars===1280806&&result.results.length===0)console.log('CJ_BINANCE_EXPANSION '+JSON.stringify(await observePhase('BINANCE_IMPORT',()=>expandBinance())));}
         catch(e){console.error('CJ_BINANCE_ARCHIVES_ERROR '+String(e?.message??e).slice(0,180));}
       }
     }catch(e){
@@ -635,7 +640,7 @@ export async function main(){
   }
   if(process.env.CJ_BINANCE_ARCHIVES_ENABLED==='1'&&!busy){
     busy=true;
-    try{const result=await runBinanceBatch(db,{limit:3});console.log('CJ_BINANCE_ARCHIVES_BOOTSTRAP '+JSON.stringify(result));if(process.env.CJ_BINANCE_EXPANSION_ENABLED==='1'&&result.status==='BINANCE_BATCH_COMPLETE'&&result.verifiedArchives===1775&&result.verifiedBars===1280806&&result.results.length===0)console.log('CJ_BINANCE_EXPANSION '+JSON.stringify(await observePhase('BINANCE_IMPORT',()=>runBinanceExpansionBatch(db,{limit:3}))));}
+    try{const result=await runBinanceBatch(db,{limit:3});console.log('CJ_BINANCE_ARCHIVES_BOOTSTRAP '+JSON.stringify(result));if(process.env.CJ_BINANCE_EXPANSION_ENABLED==='1'&&result.status==='BINANCE_BATCH_COMPLETE'&&result.verifiedArchives===1775&&result.verifiedBars===1280806&&result.results.length===0)console.log('CJ_BINANCE_EXPANSION '+JSON.stringify(await observePhase('BINANCE_IMPORT',()=>expandBinance({limit:3}))));}
     catch(e){console.error('CJ_BINANCE_ARCHIVES_ERROR '+String(e?.message??e).slice(0,180));}
     finally{busy=false;}
   }
