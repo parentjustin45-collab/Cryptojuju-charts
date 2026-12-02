@@ -1,0 +1,19 @@
+name: Exact compact pivot integration
+on:
+  pull_request:
+    branches: [dev/ai-agents-phase1]
+  push:
+    branches: [dev/segmented-pivot-compact-ci]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix backtest/agents/render --no-audit --no-fund
+      - run: node --test backtest/agents/render/historical-segmented-pivot-compact.test.mjs backtest/agents/render/historical-segmented-frozen.test.mjs backtest/agents/render/historical-segmented-pivots-archive.test.mjs backtest/agents/render/historical-segmented-stream-archive.test.mjs
