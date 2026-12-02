@@ -23,12 +23,36 @@ const approved={
     }
   }
 };
+// Frozen 4H proof copied from official diagnostic 46991448259.
+const approved4h={
+  "2022-02": {
+    "bars": 168,
+    "recovered": 18,
+    "sequence": "01e7d32c719fc28d7a907540c88506f945eb5a6e9a6fa7b5f49462e7d60269d1",
+    "sources": {
+      "2022-02": "1bee39113106f509562ba174f3b5529ed96e818680110f6e5b5122ca4d172662",
+      "2022-02-26": "2e5fe309aa22012df3cd22bfbb873f793d0fd3e1d39e67a13bc5139e8f6bf92b",
+      "2022-02-27": "7affa96bf59c395aabbb1591a6b5710bc3abc3df77324df7cbbb61a9bf9ef3dc",
+      "2022-02-28": "e0a707efb76c42dfbb2fd89b17710ff4b0d522e98f64aced2ed2bf9c595f385c"
+    }
+  },
+  "2022-04": {
+    "bars": 180,
+    "recovered": 12,
+    "sequence": "38e16f48057fc17a52db4af9bef0de4217ae357a672905bedde414f1323b2cd0",
+    "sources": {
+      "2022-04": "982ff5dcc00ee3ef316763bfa439ec385e5b323582d36504f7935294e2cd2e10",
+      "2022-04-01": "9f19d3be8e9dd391d9eff24e6c8dcfed92f25db17cd81c385424e03c0de01211",
+      "2022-04-02": "528f233b8eaeb86193f9a1fb11aa47c431e3de3e7cbcd27fb7026b041ac3d839"
+    }
+  }
+};
 export const XRP_MERGE_VERSION='CJ_BINANCE_XRP_COMPOSITE_V1';
 export const XRP_INTEGRATION_VERSION='CJ_BINANCE_XRP_COMPOSITE_INTEGRATION_V1';
-export const XRP_KEYS=Object.freeze(Object.keys(approved).map(p=>'data/futures/um/monthly/klines/XRPUSDT/1d/XRPUSDT-1d-'+p+'.zip'));
+export const XRP_KEYS=Object.freeze([['1d',approved],['4h',approved4h]].flatMap(([tf,proof])=>Object.keys(proof).map(p=>'data/futures/um/monthly/klines/XRPUSDT/'+tf+'/XRPUSDT-'+tf+'-'+p+'.zip')));
 export function xrpProof(j){
- if(j.symbol!=='XRPUSDT'||j.timeframe!=='1d'||!XRP_KEYS.includes(j.key))return null;
- const period=j.key.slice(-11,-4),p=approved[period],start=Date.parse(period+'-01T00:00:00Z'),end=start+p.bars*86400000;
+ if(j.symbol!=='XRPUSDT'||!['1d','4h'].includes(j.timeframe)||!XRP_KEYS.includes(j.key))return null;
+ const period=j.key.slice(-11,-4),p=(j.timeframe==='1d'?approved:approved4h)[period],start=Date.parse(period+'-01T00:00:00Z'),end=start+p.bars*(j.timeframe==='1d'?86400000:14400000);
  if(j.startMs!==start||j.endMs!==end||j.archiveStart!==start||j.archiveEnd!==end||j.bars!==p.bars)throw Error('XRP_TARGET_SCOPE');
  return p;
 }
@@ -39,5 +63,5 @@ export function repairScope(j,protocol){
 export function requireXrpProof(j,sources,merged){
  const p=xrpProof(j);if(!p)return;
  const expected=Object.entries(p.sources);
- if(sources.length!==expected.length||merged.rows.length!==p.bars||merged.recoveredBars!==p.recovered||merged.sequenceSha256!==p.sequence||!expected.every(([period,digest])=>sources.some(s=>s.key==='data/futures/um/'+(period.length===7?'monthly':'daily')+'/klines/XRPUSDT/1d/XRPUSDT-1d-'+period+'.zip'&&s.sha256===digest)))throw Error('XRP_APPROVED_PROOF_CHANGED');
+ if(sources.length!==expected.length||merged.rows.length!==p.bars||merged.recoveredBars!==p.recovered||merged.sequenceSha256!==p.sequence||!expected.every(([period,digest])=>sources.some(s=>s.key==='data/futures/um/'+(period.length===7?'monthly':'daily')+'/klines/XRPUSDT/'+j.timeframe+'/XRPUSDT-'+j.timeframe+'-'+period+'.zip'&&s.sha256===digest)))throw Error('XRP_APPROVED_PROOF_CHANGED');
 }

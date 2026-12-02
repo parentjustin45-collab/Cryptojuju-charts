@@ -1,0 +1,2 @@
+# XRP 4H repair — 2026-12-02
+Official diagnostic 46991448259 verified double downloads and published SHA256 for the two monthly and five daily 4H ZIPs. February 150+18=168; April 168+12=180. Reuse exact scoped XRP composite path, unchanged version and canonical receipts for 1D. Four allowlisted keys, no broad automatic admission. Test both daily repairs then both 4H repairs and confirm daily hashes remain identical; test 406 canonical rows, 3846 unrelated queue records untouched, idempotent completion. No extra worker, no synthetic candles.
