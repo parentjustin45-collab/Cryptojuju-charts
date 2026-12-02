@@ -1,16 +1,31 @@
-name: XRP official archive gap diagnostic
+name: XRP composite repair and SQL count gate
 on:
   push:
     branches: [dev/xrp-archive-gap-diagnostic]
 permissions:
   contents: read
 jobs:
-  probe:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: test
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CJ_TEST_POSTGRES_URL: postgres://test:test@localhost:5432/test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node backtest/agents/render/xrp-archive-gap-diagnostic.mjs
+      - run: npm install --ignore-scripts --no-audit --no-fund
+        working-directory: backtest/agents/render
+      - run: node --check backtest/agents/render/supervisor.mjs
+      - run: node --test backtest/agents/render/binance-composite-integration.test.mjs backtest/agents/render/binance-library.test.mjs backtest/agents/render/binance-expansion.test.mjs backtest/agents/render/binance-repair-schedule.test.mjs backtest/agents/render/level6-expansion-worker.test.mjs backtest/agents/render/doge-targeted-repair.test.mjs backtest/agents/render/pg-performance-observation.test.mjs
+      - run: node backtest/agents/render/xrp-repair-integration.mjs
