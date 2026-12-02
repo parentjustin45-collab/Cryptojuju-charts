@@ -1,0 +1,16 @@
+name: XRP official archive gap diagnostic
+on:
+  push:
+    branches: [dev/xrp-archive-gap-diagnostic]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node backtest/agents/render/xrp-archive-gap-diagnostic.mjs
