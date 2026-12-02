@@ -45,6 +45,7 @@ import {runThresholdPilot} from './level6-threshold-pilot.mjs';
 import {runConfluencePilot} from './level6-confluence-pilot.mjs';
 import {runValidationPilot} from './level6-validation-worker.mjs';
 import {createDrainableCycle} from './drainable-cycle.mjs';
+import {observePool,observePhase} from './pg-performance-observation.mjs';
 import {runForemanObservation} from './level6-foreman.mjs';
 import {dryRunForemanAi,runForemanAi} from './level6-foreman-ai.mjs';
 import {runDispatchShadow} from './level6-foreman-dispatch-shadow.mjs';
@@ -363,7 +364,7 @@ export async function main(){
   if(allowedIds.length===0)
     throw Error('No specialist explicitly enabled: set CJ_AGENT_ALLOWED_IDS');
   console.log('CJ_AGENT_ALLOWED_IDS '+allowedIds.join(','));
-  const db=await initializeDb();
+  const db=observePool(await initializeDb());
   let busy=false,lastCycle=null,lastError=null;
   const tick=async()=>{
     if(busy)return;
@@ -433,7 +434,7 @@ export async function main(){
         }
       }
       if(r.completed.some(x=>x.agent==='diagnostics') && process.env.CJ_OLDER_HISTORY_ENABLED==='1'){
-        try{const report=await runOlderHistoryBatch(db);console.log('CJ_OLDER_HISTORY '+JSON.stringify(report));if(process.env.CJ_BITUNIX_OLDER_EXPANSION_ENABLED==='1'&&report.status==='OLDER_HISTORY_BATCH_COMPLETE'&&report.attempted===0)console.log('CJ_BITUNIX_OLDER_EXPANSION '+JSON.stringify(await runExpansionBatch(db,{older:true,limit:3})));}
+        try{const report=await runOlderHistoryBatch(db);console.log('CJ_OLDER_HISTORY '+JSON.stringify(report));if(process.env.CJ_BITUNIX_OLDER_EXPANSION_ENABLED==='1'&&report.status==='OLDER_HISTORY_BATCH_COMPLETE'&&report.attempted===0)console.log('CJ_BITUNIX_OLDER_EXPANSION '+JSON.stringify(await observePhase('BITUNIX_OLDER_IMPORT',()=>runExpansionBatch(db,{older:true,limit:3}))));}
         catch(e){console.error('CJ_OLDER_HISTORY_ERROR '+String(e?.message??e).slice(0,180));}
       }
       if(r.completed.some(x=>x.agent==='diagnostics') && process.env.CJ_AUTONOMOUS_EXPERIMENTS_ENABLED==='1'){
@@ -465,7 +466,7 @@ export async function main(){
         catch(e){console.error('CJ_L6_PREFLIGHT_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'PREFLIGHT_BLOCKED'));}
       }
       if(process.env.CJ_L6_EXPANSION_ENABLED==='1'&&r.completed.length===0&&[39,49].includes(new Date().getUTCMinutes())){
-        try{console.log('CJ_L6_EXPANSION '+JSON.stringify(await runExpansionBatch(db)));}
+        try{console.log('CJ_L6_EXPANSION '+JSON.stringify(await observePhase('BITUNIX_IMPORT',()=>runExpansionBatch(db))));}
         catch(e){console.error('CJ_L6_EXPANSION_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'EXPANSION_BLOCKED'));}
       }
       if(process.env.CJ_L6_CROSS_EXCHANGE_ENABLED==='1'&&r.completed.length===0&&new Date().getUTCMinutes()===45){
@@ -557,12 +558,12 @@ export async function main(){
       // Opt-in historical pilot; no startup execution, one idle :15 UTC slot.
       // Keep the existing busy gate and never compete with a specialist.
       if(process.env.CJ_SEGMENT_STREAM_MISSIONS_ENABLED==='1'&&missionSlot(tickStarted,r.completed.length)&&new Date().getUTCMinutes()===15){
-        try{console.log('CJ_SEGMENT_STREAM_MISSION '+JSON.stringify(await (process.env.CJ_SEGMENT_AUTO_EXPANSION_ENABLED==='1'?(await import('./historical-auto-expansion.mjs')).runApprovedExpansionTick:runSegmentMissionTick)(db,tickStarted,{completed:r.completed.length})));}
+        try{console.log('CJ_SEGMENT_STREAM_MISSION '+JSON.stringify(await observePhase('SEGMENT_MISSION',async()=> (process.env.CJ_SEGMENT_AUTO_EXPANSION_ENABLED==='1'?(await import('./historical-auto-expansion.mjs')).runApprovedExpansionTick:runSegmentMissionTick)(db,tickStarted,{completed:r.completed.length}))));}
         catch(e){console.error('CJ_SEGMENT_STREAM_MISSION_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'MISSION_BLOCKED'));}
       }
       // Separate source, staggered between specialist slots; one busy gate.
       if(process.env.CJ_BINANCE_ARCHIVES_ENABLED==='1' && r.completed.length===0 && new Date().getUTCMinutes()%10===7){
-        try{const result=await runBinanceBatch(db);console.log('CJ_BINANCE_ARCHIVES '+JSON.stringify(result));if(process.env.CJ_BINANCE_EXPANSION_ENABLED==='1'&&result.status==='BINANCE_BATCH_COMPLETE'&&result.verifiedArchives===1775&&result.verifiedBars===1280806&&result.results.length===0)console.log('CJ_BINANCE_EXPANSION '+JSON.stringify(await runBinanceExpansionBatch(db)));}
+        try{const result=await runBinanceBatch(db);console.log('CJ_BINANCE_ARCHIVES '+JSON.stringify(result));if(process.env.CJ_BINANCE_EXPANSION_ENABLED==='1'&&result.status==='BINANCE_BATCH_COMPLETE'&&result.verifiedArchives===1775&&result.verifiedBars===1280806&&result.results.length===0)console.log('CJ_BINANCE_EXPANSION '+JSON.stringify(await observePhase('BINANCE_IMPORT',()=>runBinanceExpansionBatch(db))));}
         catch(e){console.error('CJ_BINANCE_ARCHIVES_ERROR '+String(e?.message??e).slice(0,180));}
       }
     }catch(e){
@@ -622,7 +623,7 @@ export async function main(){
   }
   if(process.env.CJ_OLDER_HISTORY_ENABLED==='1'&&!busy){
     busy=true;
-    try{const report=await runOlderHistoryBatch(db,{limit:3});console.log('CJ_OLDER_HISTORY_BOOTSTRAP '+JSON.stringify(report));if(process.env.CJ_BITUNIX_OLDER_EXPANSION_ENABLED==='1'&&report.status==='OLDER_HISTORY_BATCH_COMPLETE'&&report.attempted===0)console.log('CJ_BITUNIX_OLDER_EXPANSION '+JSON.stringify(await runExpansionBatch(db,{older:true,limit:3})));}
+    try{const report=await runOlderHistoryBatch(db,{limit:3});console.log('CJ_OLDER_HISTORY_BOOTSTRAP '+JSON.stringify(report));if(process.env.CJ_BITUNIX_OLDER_EXPANSION_ENABLED==='1'&&report.status==='OLDER_HISTORY_BATCH_COMPLETE'&&report.attempted===0)console.log('CJ_BITUNIX_OLDER_EXPANSION '+JSON.stringify(await observePhase('BITUNIX_OLDER_IMPORT',()=>runExpansionBatch(db,{older:true,limit:3}))));}
     catch(e){console.error('CJ_OLDER_HISTORY_ERROR '+String(e?.message??e).slice(0,180));}
     finally{busy=false;}
   }
@@ -634,7 +635,7 @@ export async function main(){
   }
   if(process.env.CJ_BINANCE_ARCHIVES_ENABLED==='1'&&!busy){
     busy=true;
-    try{const result=await runBinanceBatch(db,{limit:3});console.log('CJ_BINANCE_ARCHIVES_BOOTSTRAP '+JSON.stringify(result));if(process.env.CJ_BINANCE_EXPANSION_ENABLED==='1'&&result.status==='BINANCE_BATCH_COMPLETE'&&result.verifiedArchives===1775&&result.verifiedBars===1280806&&result.results.length===0)console.log('CJ_BINANCE_EXPANSION '+JSON.stringify(await runBinanceExpansionBatch(db,{limit:3})));}
+    try{const result=await runBinanceBatch(db,{limit:3});console.log('CJ_BINANCE_ARCHIVES_BOOTSTRAP '+JSON.stringify(result));if(process.env.CJ_BINANCE_EXPANSION_ENABLED==='1'&&result.status==='BINANCE_BATCH_COMPLETE'&&result.verifiedArchives===1775&&result.verifiedBars===1280806&&result.results.length===0)console.log('CJ_BINANCE_EXPANSION '+JSON.stringify(await observePhase('BINANCE_IMPORT',()=>runBinanceExpansionBatch(db,{limit:3}))));}
     catch(e){console.error('CJ_BINANCE_ARCHIVES_ERROR '+String(e?.message??e).slice(0,180));}
     finally{busy=false;}
   }
@@ -678,7 +679,7 @@ export async function main(){
   }
   if(process.env.CJ_L6_EXPANSION_ENABLED==='1'&&!busy&&![9,10,11,12,13,21,22,23,24,25,26].includes(new Date().getUTCMinutes())){
     busy=true;
-    try{console.log('CJ_L6_EXPANSION_BOOTSTRAP '+JSON.stringify(await runExpansionBatch(db,{limit:3})));}
+    try{console.log('CJ_L6_EXPANSION_BOOTSTRAP '+JSON.stringify(await observePhase('BITUNIX_IMPORT',()=>runExpansionBatch(db,{limit:3}))));}
     catch(e){console.error('CJ_L6_EXPANSION_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'EXPANSION_BLOCKED'));}
     finally{busy=false;}
   }

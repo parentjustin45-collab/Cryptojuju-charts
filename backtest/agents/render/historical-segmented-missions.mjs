@@ -3,6 +3,7 @@
  * No hypothesis generation, no holdout export, no model calls.
  * Existing queue/lease pattern; separate namespace to protect old experiments. */
 import {createHash,randomUUID} from 'node:crypto';
+import {observePhase} from './pg-performance-observation.mjs';
 import {readFile} from 'node:fs/promises';
 import {gunzipSync} from 'node:zlib';
 import {FIVE_CRYPTO_SYMBOLS} from './five-by-five.mjs';
@@ -126,12 +127,13 @@ export async function executeMission(pool,j,env,manifest=null){
  const price=await archivedPrecision(pool,j),opts={segmentIndex:j.segmentIndex,mode:j.mode,...price,env};
  const id=streamArchiveIdentity(m,opts).id;
  if(long||expanded)need(id===j.expectedArchiveId,'MISSION_LONG_ARCHIVE_CHANGED');
- const r=await archiveVerifiedStreamManifest(pool,m,opts);
+ const scope={symbol:j.symbol,timeframe:j.timeframe,bars:s.bars};
+ const r=await observePhase('SEGMENT_PARENT_ARCHIVE',()=>archiveVerifiedStreamManifest(pool,m,opts),scope);
  if(!['STREAM_REPORT_ARCHIVED_VERIFIED','STREAM_REPORT_ALREADY_ARCHIVED_VERIFIED'].includes(r.status))return r;
  need(r.id===id&&hex(r.reportSha256)&&r.noTrainingExport===true,'MISSION_ARCHIVE_RECEIPT');
  // Parent commit survives a detail failure. Retry verifies the cached parent
  // before writing details, without repeating frozen simulations.
- const detail=await (long?archiveVerifiedLongStateDetails:archiveVerifiedStateDetails)(pool,m,opts);
+ const detail=await observePhase('SEGMENT_DETAIL_ARCHIVE',()=> (long?archiveVerifiedLongStateDetails:archiveVerifiedStateDetails)(pool,m,opts),scope);
  if(!(long?['STREAM_DETAIL_ARCHIVED_VERIFIED','STREAM_DETAIL_ALREADY_VERIFIED']:['STATE_DETAIL_ARCHIVED_VERIFIED','STATE_DETAIL_ALREADY_VERIFIED']).includes(detail.status))return {status:detail.status,parentArchiveId:r.id,parentReportSha256:r.reportSha256};
  const expectedDetailId=sha(JSON.stringify([long?'CJ_STREAM_STATE_DETAIL_V2':'CJ_SEGMENT_STATE_DETAIL_V1',r.reportSha256,'INDEX',null,null]));
  need(detail.id===expectedDetailId&&hex(detail.reportSha256)&&detail.noTrainingExport===true,'MISSION_DETAIL_RECEIPT');

@@ -1,0 +1,17 @@
+name: PostgreSQL observation gate
+on:
+  push:
+    branches: [dev/postgres-performance-observation]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check backtest/agents/render/supervisor.mjs
+      - run: node --test backtest/agents/render/pg-performance-observation.test.mjs backtest/agents/render/historical-segmented-missions.test.mjs backtest/agents/render/validation-readback-diagnostic.test.mjs backtest/agents/render/drainable-cycle.test.mjs
