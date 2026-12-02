@@ -1,0 +1,19 @@
+name: Segmented pivot and archive tests
+on:
+  pull_request:
+    branches: [dev/ai-agents-phase1]
+  push:
+    branches: [dev/segmented-pivot-ci]
+permissions:
+  contents: read
+jobs:
+  segmented:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix backtest/agents/render --no-audit --no-fund
+      - run: node --test backtest/agents/render/historical-segmented-input.test.mjs backtest/agents/render/historical-segmented-replay.test.mjs backtest/agents/render/historical-segmented-pivots-archive.test.mjs
