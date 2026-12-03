@@ -37,3 +37,5 @@ test('guard precedence and missing telemetry prevent active recommendations',()=
  assert.equal(recommend({...base,pressure:{status:'UNKNOWN'}}).recommendation,'VERIFY_RESOURCE_METRICS');
  assert.equal(recommend({...base,pressure:{status:'CAUTION'}}).recommendation,'PREFER_BOUNDED_WORK');
 });
+
+test('catch-up and steady share exact daily, monthly and cumulative credit guard',()=>{const b={daily:4,monthly:600000,budgetMicros:10000000,configured:true,catchupReserved:200000,llmDue:135};assert.equal(budgetState(b).dailyLimit,12);assert.equal(budgetState(b).availableReservations,8);assert.equal(budgetState({...b,llmDue:0}).dailyLimit,8);assert.equal(budgetState({...b,daily:12}).availableReservations,0);assert.equal(budgetState({...b,monthly:9960000}).availableReservations,0);assert.equal(budgetState({...b,catchupReserved:8000000,monthly:0,daily:0}).availableReservations,0);assert.equal(budgetState({...b,catchupReserved:7950000}).availableReservations,1);});

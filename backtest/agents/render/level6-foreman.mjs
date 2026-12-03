@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {createHash,randomUUID} from 'node:crypto';
 import {storageState} from './storage-policy.mjs';
 import {adaptiveDispatchReadiness} from './adaptive-dispatch-eligibility.mjs';
-import {configuration,MAX_DAILY_CALLS,RESERVE_MICRO_USD} from './llm-research.mjs';
+import {configuration,MAX_DAILY_CALLS,RESERVE_MICRO_USD,CATCHUP_BUDGET_MICROS,reservationAllowance,readCatchupCounts} from './llm-research.mjs';
 export const VERSION='CJ_L6_FOREMAN_SHADOW_V1';
 const instance=randomUUID();
 const MiB=1048576,sha=x=>createHash('sha256').update(x).digest('hex');
@@ -39,10 +39,10 @@ export function resourcePressure(sample,previous){
  const caution=sample.rssBytes>=280*MiB||(mem!==null&&mem>=.70)||(cpu!==null&&cpu>=.65);
  return {memoryRatio:mem,cpuRatio:cpu,cpuWindowMs:cpu===null?null:elapsed,status:high?'HIGH':caution?'CAUTION':mem===null||cpu===null?'UNKNOWN':'NORMAL'};
 }
-export function budgetState({daily,monthly,budgetMicros,configured}){
+export function budgetState({daily,monthly,budgetMicros,configured,catchupReserved=0,llmDue=0}){
  need(Number.isSafeInteger(daily)&&daily>=0&&Number.isSafeInteger(monthly)&&monthly>=0,'FOREMAN_BUDGET_COUNTS');
- const left=configured?Math.max(0,Math.min(MAX_DAILY_CALLS-daily,Math.floor((budgetMicros-monthly)/RESERVE_MICRO_USD))):0;
- return {dailyReserved:daily,dailyLimit:MAX_DAILY_CALLS,monthlyReservedMicros:monthly,monthlyBudgetMicros:configured?budgetMicros:null,reservationMicros:RESERVE_MICRO_USD,availableReservations:left,status:!configured?'NOT_CONFIGURED':left===0?'BUDGET_LIMIT':'AVAILABLE'};
+ const policy=configured?reservationAllowance({daily,monthly,budgetMicros,catchupReserved,llmDue}):{dailyLimit:MAX_DAILY_CALLS,availableReservations:0};
+ return {dailyReserved:daily,monthlyReservedMicros:monthly,monthlyBudgetMicros:configured?budgetMicros:null,reservationMicros:RESERVE_MICRO_USD,...policy,status:!configured?'NOT_CONFIGURED':policy.availableReservations===0?'BUDGET_LIMIT':'AVAILABLE'};
 }
 export function recommend(snapshot){
  const {queues,pressure,storage,budget,validation,structured,llm}=snapshot,alerts=[],candidates=[];
@@ -86,7 +86,8 @@ export async function runForemanObservation(db,{env=process.env,now=Date.now(),r
   const b=await db.query("SELECT coalesce(sum(reserved_micros) FILTER(WHERE created_at>=date_trunc('month',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'),0)::bigint AS month,count(*) FILTER(WHERE created_at>=date_trunc('day',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')::int AS day FROM cj_llm_research_attempts");
   daily=Number(b.rows[0].day);monthly=Number(b.rows[0].month);
  }
- const budget=budgetState({daily,monthly,budgetMicros:cfg.budgetMicros,configured:cfg.status==='READY'&&ledgerPresent});
+ const catchup=ledgerPresent&&cfg.budgetMicros===CATCHUP_BUDGET_MICROS?await readCatchupCounts(db):{};
+ const budget=budgetState({daily,monthly,budgetMicros:cfg.budgetMicros,configured:cfg.status==='READY'&&ledgerPresent,...catchup});
  let done=0;if(await exists(db,'cj_l6_validation_reports'))done=Number((await db.query('SELECT count(*)::int AS n FROM cj_l6_validation_reports')).rows[0].n);
  const validation={enabled:env.CJ_L6_VALIDATION_ENABLED==='1',completed:done,remaining:Math.max(0,8-done)};
  let due=0;

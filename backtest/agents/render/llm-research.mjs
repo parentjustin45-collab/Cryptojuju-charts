@@ -12,6 +12,22 @@ import {RULE_SCHEMA,RULE_INSTRUCTIONS,RULE_SCHEMA_V2,RULE_INSTRUCTIONS_V2,RULE_S
 import {initializeRefinement,nextFollowup,requirePriorFeedback} from './level5-refinement.mjs';
 export const VERSION='CJ_LLM_RESEARCH_PILOT_V1_20261127',MODEL='gpt-6.1-terra';
 export const RESERVE_MICRO_USD=50000,MAX_OUTPUT=2000,MAX_REQUEST_BYTES=16000,MAX_DAILY_CALLS=4;
+// User-approved bounded catch-up (2026-12-03); legacy $5 policy remains default.
+export const CATCHUP_BUDGET_MICROS=10000000,CATCHUP_CREDIT_GUARD_MICROS=8000000,CATCHUP_START_UTC='2026-12-03T00:00:00Z',CATCHUP_DAILY_LIMIT=12,STEADY_DAILY_LIMIT=8;
+export function reservationAllowance({daily,monthly,budgetMicros,catchupReserved=0,llmDue=0}){
+ need([daily,monthly,catchupReserved,llmDue].every(n=>Number.isSafeInteger(n)&&n>=0),'BUDGET_COUNTS');
+ const catchup=budgetMicros===CATCHUP_BUDGET_MICROS;
+ const dailyLimit=catchup?(llmDue>0?CATCHUP_DAILY_LIMIT:STEADY_DAILY_LIMIT):MAX_DAILY_CALLS;
+ const creditLeft=catchup?Math.floor((CATCHUP_CREDIT_GUARD_MICROS-catchupReserved)/RESERVE_MICRO_USD):Infinity;
+ return {dailyLimit,availableReservations:Math.max(0,Math.min(dailyLimit-daily,Math.floor((budgetMicros-monthly)/RESERVE_MICRO_USD),creditLeft)),...(catchup?{catchupReservedMicros:catchupReserved,catchupCreditGuardMicros:CATCHUP_CREDIT_GUARD_MICROS,catchupStartUtc:CATCHUP_START_UTC,catchupMode:llmDue>0?'CATCHUP_12':'STEADY_8'}:{})};
+}
+export async function readCatchupCounts(db){
+ const q=await db.query("SELECT coalesce(sum(reserved_micros) FILTER(WHERE created_at>=$1::timestamptz),0)::bigint AS reserved FROM cj_llm_research_attempts",[CATCHUP_START_UTC]);
+ const t=await db.query("SELECT to_regclass('public.cj_adaptive_research') AS a,to_regclass('public.cj_autonomous_experiments') AS p");
+ let llmDue=0;
+ if(t.rows[0]?.a&&t.rows[0]?.p)llmDue=Number((await db.query("SELECT count(*)::int AS n FROM cj_adaptive_research a JOIN cj_autonomous_experiments p ON p.id=a.parent_id LEFT JOIN cj_llm_research_attempts l ON l.parent_id=a.id WHERE a.status='COMPLETED' AND p.status='COMPLETED' AND l.id IS NULL")).rows[0].n);
+ return {catchupReserved:Number(q.rows[0].reserved),llmDue};
+}
 const hash=x=>createHash('sha256').update(x).digest('hex'),need=(x,m)=>{if(!x)throw Error(m)};
 const trim=x=>String(x??'').trim(),same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const stateRaw=await readFile(new URL('../../research/state-2026-11-27/aggregate.json',import.meta.url),'utf8'),state=JSON.parse(stateRaw);
@@ -72,7 +88,7 @@ export function configuration(env=process.env){
  if(env.CJ_LLM_EVIDENCE_EXPORT_APPROVED!=='1')return {status:'EXPORT_APPROVAL_REQUIRED'};
  if(!env.OPENAI_API_KEY?.trim())return {status:'API_KEY_REQUIRED'};
  const raw=env.CJ_LLM_MONTHLY_BUDGET_USD??'';
- if(!/^\d+(\.\d{1,2})?$/.test(raw)||Number(raw)<.05||Number(raw)>5)return {status:'EXPLICIT_BUDGET_REQUIRED'};
+ if(!/^\d+(\.\d{1,2})?$/.test(raw)||Number(raw)<.05||(Number(raw)>5&&!(Number(raw)===10&&env.CJ_LLM_CATCHUP_ENABLED==='1')))return {status:'EXPLICIT_BUDGET_REQUIRED'};
  return {status:'READY',budgetMicros:Math.round(Number(raw)*1000000)};
 }
 export async function callModel(body,key,fetchImpl=fetch){
@@ -94,12 +110,13 @@ export async function initializeLlm(db){
  await db.query("CREATE TABLE IF NOT EXISTS cj_llm_research_attempts (id char(64) PRIMARY KEY,source text NOT NULL,channel text NOT NULL,parent_id char(64) UNIQUE NOT NULL,packet_sha256 char(64) NOT NULL,packet text NOT NULL,model text NOT NULL,reserved_micros integer NOT NULL CHECK(reserved_micros>0),status text NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),result text,result_sha256 char(64),error text)");
 }
 export async function reserveAttempt(db,packet,budgetMicros,identity=null){
- need(Number.isSafeInteger(budgetMicros)&&budgetMicros>=RESERVE_MICRO_USD&&budgetMicros<=5000000,'BUDGET_POLICY');
+ need(Number.isSafeInteger(budgetMicros)&&budgetMicros>=RESERVE_MICRO_USD&&(budgetMicros<=5000000||budgetMicros===CATCHUP_BUDGET_MICROS),'BUDGET_POLICY');
  const body=JSON.stringify(packet),sha=hash(body),reservationParentId=identity?.reservationParentId??packet.parentId,id=hash(JSON.stringify([VERSION,reservationParentId,sha,MODEL]));
  const c=await db.connect();
  try{await c.query('BEGIN');await c.query("SELECT pg_advisory_xact_lock(hashtext('CJ_LLM_BUDGET_V1'))");
  const q=await c.query("SELECT coalesce(sum(reserved_micros) FILTER(WHERE created_at>=date_trunc('month',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'),0)::bigint AS month, count(*) FILTER(WHERE created_at>=date_trunc('day',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')::int AS day FROM cj_llm_research_attempts");
- if(Number(q.rows[0].month)+RESERVE_MICRO_USD>budgetMicros||Number(q.rows[0].day)>=MAX_DAILY_CALLS){await c.query('ROLLBACK');return {status:'BUDGET_LIMIT'};}
+ const catchup=budgetMicros===CATCHUP_BUDGET_MICROS?await readCatchupCounts(c):{};
+ if(reservationAllowance({daily:Number(q.rows[0].day),monthly:Number(q.rows[0].month),budgetMicros,...catchup}).availableReservations===0){await c.query('ROLLBACK');return {status:'BUDGET_LIMIT'};}
  const params=[id,packet.source,packet.channel,reservationParentId,sha,body,MODEL,RESERVE_MICRO_USD];
  if(identity){
   const prior=await c.query("SELECT 1 FROM cj_llm_structured_executions x JOIN cj_llm_research_attempts l ON l.id=x.attempt_id WHERE l.id=$1 AND x.report_sha256=$2 AND x.status='COMPLETED' AND coalesce(l.origin_parent_id,l.parent_id)=$3 AND l.cycle_round=$4",[identity.priorAttempt,identity.priorReportSha,packet.parentId,identity.round-1]);
@@ -128,6 +145,7 @@ export async function runLlmResearch(db,{env=process.env,fetchImpl=fetch,followu
  const r=await reserveAttempt(db,packet,cfg.budgetMicros,followup?.identity);if(r.status!=='RESERVED')return {...r,paidCalls:0};
  try{const result=await callModel(body,env.OPENAI_API_KEY,fetchImpl),review=structured?validateNewRule(result.experimentRule,packet,memory):null,report=JSON.stringify({...result,...(review?{ruleReview:review,feedback,requestSha256:hash(JSON.stringify(body)),...(advanced?{ruleGrammar:thresholds?'CJ_L6_RULE_CONTRACT_V3':'CJ_L6_RULE_CONTRACT_V2'}:{})}:{}),...(followup?{refinement:followup.identity}:{}),packetSha256:r.sha,source:packet.source,channel:packet.channel,status:'HUMAN_REVIEW_ONLY',noPromotion:true,noTrading:true});
  const z=await db.query("UPDATE cj_llm_research_attempts SET status='HUMAN_REVIEW_ONLY',result=$2,result_sha256=$3 WHERE id=$1 AND status='RESERVED'",[r.id,report,hash(report)]);need(z.rowCount===1,'RESULT_SAVE_FAILED');
+ const check=await db.query('SELECT result,trim(result_sha256) AS sha FROM cj_llm_research_attempts WHERE id=$1',[r.id]);need(check.rowCount===1&&check.rows[0].sha===hash(report)&&hash(check.rows[0].result)===check.rows[0].sha,'RESULT_READBACK_FAILED');
  return {status:'HUMAN_REVIEW_ONLY',channel:packet.channel,symbol:packet.symbol,timeframe:packet.timeframe,reportSha256:hash(report),usage:result.usage,estimatedMicroUsd:result.estimatedMicroUsd,...(review?{ruleReview:review,feedbackCount:feedback.length,...(advanced?{ruleGrammar:thresholds?'CJ_L6_RULE_CONTRACT_V3':'CJ_L6_RULE_CONTRACT_V2'}:{})}:{}),...(followup?{refinement:followup.identity}:{}),paidCalls:1,noExecution:true};
- }catch(e){const reason=/^(PROVIDER_HTTP_\d+|PROVIDER_INCOMPLETE|USAGE_LIMIT|PROVIDER_REFUSAL_OR_FORMAT|PROVIDER_RESPONSE_TOO_LARGE|SCHEMA_[A-Z_]+|RULE_[A-Z_]+|REPEATED_REJECTED_RULE|REPEATED_COMPLETED_RULE|RESULT_SAVE_FAILED)$/.test(e.message)?e.message:'REQUEST_OR_SAVE_UNCERTAIN';await db.query("UPDATE cj_llm_research_attempts SET status='FAILED_NO_AUTOMATIC_RETRY',error=$2 WHERE id=$1 AND status='RESERVED'",[r.id,reason]);return {status:'FAILED_NO_AUTOMATIC_RETRY',reason,paidCallsAttempted:1,reservationRetained:true};}
+ }catch(e){const reason=/^(PROVIDER_HTTP_\d+|PROVIDER_INCOMPLETE|USAGE_LIMIT|PROVIDER_REFUSAL_OR_FORMAT|PROVIDER_RESPONSE_TOO_LARGE|SCHEMA_[A-Z_]+|RULE_[A-Z_]+|REPEATED_REJECTED_RULE|REPEATED_COMPLETED_RULE|RESULT_SAVE_FAILED|RESULT_READBACK_FAILED)$/.test(e.message)?e.message:'REQUEST_OR_SAVE_UNCERTAIN';await db.query("UPDATE cj_llm_research_attempts SET status='FAILED_NO_AUTOMATIC_RETRY',error=$2 WHERE id=$1 AND status='RESERVED'",[r.id,reason]);return {status:'FAILED_NO_AUTOMATIC_RETRY',reason,paidCallsAttempted:1,reservationRetained:true};}
 }
