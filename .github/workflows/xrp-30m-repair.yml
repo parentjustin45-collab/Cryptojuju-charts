@@ -1,0 +1,16 @@
+name: XRP 30M official source diagnostics
+on:
+  push:
+    branches: [dev/xrp-30m-repair]
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node backtest/agents/render/xrp-30m-gap-diagnostic.mjs
