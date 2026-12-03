@@ -47,12 +47,36 @@ const approved4h={
     }
   }
 };
+// Frozen 1H official source proof from diagnostic 47068528355.
+const approved1h={
+  "2022-02": {
+    "bars": 672,
+    "recovered": 72,
+    "sequence": "e899093203e431e8577b5eb4f150a58d4dd6b761a3cbb59f14c69b51967b4bf0",
+    "sources": {
+      "2022-02": "00f9537c6a7518307e24e5ab539cab76fadca6d07550eb1e0f68de915d985d63",
+      "2022-02-26": "d419516ba374ab4200f4d4817748545c4ce7e49aac657086bebd1220abbf12c8",
+      "2022-02-27": "b09dbb334e5951ed1fed51ceb65cdbb6a061b2d6212b9f67e4a957f9e683a433",
+      "2022-02-28": "0e6587a0fd2c66e5716d7d6457cbb10ab8ce4e2b9bd52497e33c9cd49f6de351"
+    }
+  },
+  "2022-04": {
+    "bars": 720,
+    "recovered": 48,
+    "sequence": "6164c05a2411964458eaf9ee2007bdc9582254d09e6e129b80a743698d2e208b",
+    "sources": {
+      "2022-04": "3fa8979cfeff750a2a3f8c5087dd4616d35bf2d9314a8b0e5a5771352375bae2",
+      "2022-04-01": "df4d9cca7b11d850ce0fa8d6dcd43dbf29a354c2a15446d80e1fa4dd4a4a59dd",
+      "2022-04-02": "98e3150b8510696a1d26fc948e9ad4d80b427ebcd791bf11263ac302cd66aa36"
+    }
+  }
+};
 export const XRP_MERGE_VERSION='CJ_BINANCE_XRP_COMPOSITE_V1';
 export const XRP_INTEGRATION_VERSION='CJ_BINANCE_XRP_COMPOSITE_INTEGRATION_V1';
-export const XRP_KEYS=Object.freeze([['1d',approved],['4h',approved4h]].flatMap(([tf,proof])=>Object.keys(proof).map(p=>'data/futures/um/monthly/klines/XRPUSDT/'+tf+'/XRPUSDT-'+tf+'-'+p+'.zip')));
+export const XRP_KEYS=Object.freeze([['1d',approved],['4h',approved4h],['1h',approved1h]].flatMap(([tf,proof])=>Object.keys(proof).map(p=>'data/futures/um/monthly/klines/XRPUSDT/'+tf+'/XRPUSDT-'+tf+'-'+p+'.zip')));
 export function xrpProof(j){
- if(j.symbol!=='XRPUSDT'||!['1d','4h'].includes(j.timeframe)||!XRP_KEYS.includes(j.key))return null;
- const period=j.key.slice(-11,-4),p=(j.timeframe==='1d'?approved:approved4h)[period],start=Date.parse(period+'-01T00:00:00Z'),end=start+p.bars*(j.timeframe==='1d'?86400000:14400000);
+ if(j.symbol!=='XRPUSDT'||!['1d','4h','1h'].includes(j.timeframe)||!XRP_KEYS.includes(j.key))return null;
+ const period=j.key.slice(-11,-4),p=({ '1d':approved,'4h':approved4h,'1h':approved1h }[j.timeframe])[period],start=Date.parse(period+'-01T00:00:00Z'),end=start+p.bars*({'1d':86400000,'4h':14400000,'1h':3600000}[j.timeframe]);
  if(j.startMs!==start||j.endMs!==end||j.archiveStart!==start||j.archiveEnd!==end||j.bars!==p.bars)throw Error('XRP_TARGET_SCOPE');
  return p;
 }

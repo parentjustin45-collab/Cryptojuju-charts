@@ -15,6 +15,36 @@ export const VERSION='CJ_LEVEL6_EXPANSION_V1';
 export const DOGE_REPAIR_ID='fb006ec12f7e9322896d8e8a6280baad770dd2ffefa843e6f9f56b90318b92e8';
 export const DOGE_REPAIR_SHA='a2235c578d5324c238ecd9c1949e1509badf06ccf11ade8debad33ffc6174026';
 export function isApprovedDogeRepair(j){return j?.id===DOGE_REPAIR_ID&&j.symbol==='DOGEUSDT'&&j.timeframe==='30m'&&j.startMs===1735862400000&&j.endMs===1736726400000&&j.bars===480;}
+// Exact two read-only verified Bitunix candidates from CI 47068528355.
+export const DEC03_PROOFS=Object.freeze([
+  {
+    "id": "8ff099f83d30eeca9b0c349a81fcfdc48a0ca9d20b66514923cb3feec23287d8",
+    "symbol": "XRPUSDT",
+    "timeframe": "15m",
+    "startMs": 1795046400000,
+    "endMs": 1795478400000,
+    "bars": 480,
+    "launchMs": 1719403200000,
+    "priority": 901,
+    "older": false,
+    "rawSha": "99caf443d306ab39c00ff7bed815825a87cda911639919671b8c12780d5e8f78",
+    "derivedSha": "b5b4ad0d38290a27a3b9a9010a3e858bb8cd17a44620e991eaba87565d6d9e3f"
+  },
+  {
+    "id": "cb497ef9f0e5e45f5a04a6e1c21975797b41f758cf181c8a926a51dc841ed6cc",
+    "symbol": "AVAXUSDT",
+    "timeframe": "30m",
+    "startMs": 1726320600000,
+    "endMs": 1727184600000,
+    "bars": 480,
+    "launchMs": 1719403200000,
+    "priority": 127,
+    "older": true,
+    "rawSha": "8973e927f9e4a5b2f8feb8a8b640e6b1d0dd09c7a88547bfae0346a43a9fe54a",
+    "derivedSha": "7e504f54dcab6e5d1f44c9ded86eb27cd9249cfd78b930848b27a105831a239a"
+  }
+]);
+export function dec03Proof(j,older){return DEC03_PROOFS.find(p=>p.older===older&&['id','symbol','timeframe','startMs','endMs','bars'].every(k=>p[k]===j?.[k]))??null;}
 export const OLDER_VERSION='CJ_LEVEL6_EXPANSION_OLDER_V1',OLDER_TARGET=131610;
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const need=(v,m)=>{if(!v)throw Error(m)};
@@ -60,24 +90,26 @@ export async function initializeExpansionQueue(db,plan,older=false){
  need(q.rows.length===jobs.length&&q.rows.every(r=>{const j=byId.get(r.id);return j&&r.symbol===j.symbol&&r.timeframe===j.timeframe&&Number(r.start_ms)===j.startMs&&Number(r.end_ms)===j.endMs&&Number(r.bars)===j.bars;}),'PERSISTED_PLAN_MISMATCH');
  return byId;
 }
-export async function runExpansionBatch(db,{limit=3,elapsedBudgetMs=45000,preflight=runExpansionPreflight,fetchWindow=fetchBitunixDataPilot,older=false,canonicalCount=true,preferDogeRepair=process.env.CJ_DOGE_TARGETED_REPAIR_ENABLED==='1',fetchPage=makeBitunixFetchPage({fetchImpl:(url,opts)=>fetch(url,{...opts,signal:AbortSignal.timeout(12000),cache:'no-store',credentials:'omit'})})}={}){
+export async function runExpansionBatch(db,{limit=3,elapsedBudgetMs=45000,preflight=runExpansionPreflight,fetchWindow=fetchBitunixDataPilot,older=false,canonicalCount=true,preferDogeRepair=process.env.CJ_DOGE_TARGETED_REPAIR_ENABLED==='1',preferDec03Repair=true,fetchPage=makeBitunixFetchPage({fetchImpl:(url,opts)=>fetch(url,{...opts,signal:AbortSignal.timeout(12000),cache:'no-store',credentials:'omit'})})}={}){
  need(Number.isInteger(limit)&&limit>=1&&limit<=6,'INVALID_BATCH');
  if(process.memoryUsage().rss>350*1024*1024)return {status:'PAUSED_MEMORY',noTrading:true};
  const plan=await preflight(db);if(!plan.admissionReady)return {status:'ADMISSION_PAUSED',reason:plan.status,projection:plan.projection,noTrading:true};
  const protocol=older?OLDER_VERSION:VERSION;
  if(older&&(!Number.isFinite(plan.projection.projectedBytes)||!Number.isFinite(plan.projection.thresholdBytes)||plan.projection.projectedBytes+OLDER_TARGET*1024>=plan.projection.thresholdBytes))return {status:'OLDER_CAPACITY_REVIEW',noTrading:true};
  const jobs=await initializeExpansionQueue(db,plan,older),launched=Date.now(),results=[];
+ const approvedId=preferDec03Repair?DEC03_PROOFS.find(p=>p.older===older)?.id??null:null;
  await db.query("UPDATE cj_l6_expansion_windows SET status='BLOCKED',error='FINAL_LEASE_EXPIRED',lease_token=NULL,lease_until=NULL WHERE protocol=$1 AND status='RUNNING' AND attempts>=5 AND lease_until<=now()",[protocol]);
  for(let i=0;i<limit&&(i===0||Date.now()-launched<elapsedBudgetMs);i++){
   const size=await db.query('SELECT pg_database_size(current_database())::bigint AS bytes');
   if(storageState(Number(size.rows[0]?.bytes)).warning||process.memoryUsage().rss>350*1024*1024)break;
   const token=randomUUID();
-  const q=await db.query("WITH next AS (SELECT id FROM cj_l6_expansion_windows WHERE protocol=$1 AND attempts<5 AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now())) ORDER BY CASE WHEN $3::boolean AND id=$4 AND status IN ('RETRY','RUNNING') THEN 0 ELSE 1 END,attempts,priority FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE cj_l6_expansion_windows j SET status='RUNNING',attempts=attempts+1,lease_token=$2,lease_until=now()+interval '15 minutes',updated_at=now() FROM next WHERE j.id=next.id RETURNING trim(j.id) AS id,j.symbol,j.timeframe,j.start_ms,j.end_ms,j.bars",[protocol,token,preferDogeRepair&&!older,DOGE_REPAIR_ID]);
+  const q=await db.query("WITH next AS (SELECT id FROM cj_l6_expansion_windows WHERE protocol=$1 AND attempts<5 AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now()) OR (id=$5 AND status='RETRY' AND attempts=1 AND lease_token IS NULL AND error='EXPANSION_SOURCE_ONE_OR_BOTH_SNAPSHOTS_NOT_VERIFIED')) ORDER BY CASE WHEN $3::boolean AND id=$4 AND status IN ('RETRY','RUNNING') THEN 0 WHEN id=$5 AND status='RETRY' AND error='EXPANSION_SOURCE_ONE_OR_BOTH_SNAPSHOTS_NOT_VERIFIED' THEN 0 ELSE 1 END,attempts,priority FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE cj_l6_expansion_windows j SET status='RUNNING',attempts=attempts+1,lease_token=$2,lease_until=now()+interval '15 minutes',updated_at=now() FROM next WHERE j.id=next.id RETURNING trim(j.id) AS id,j.symbol,j.timeframe,j.start_ms,j.end_ms,j.bars",[protocol,token,preferDogeRepair&&!older,DOGE_REPAIR_ID,approvedId]);
   if(!q.rowCount)break;
   const x=q.rows[0],j=jobs.get(x.id);
   need(j&&j.symbol===x.symbol&&j.timeframe===x.timeframe&&j.startMs===Number(x.start_ms)&&j.endMs===Number(x.end_ms)&&j.bars===Number(x.bars),'LEASE_PLAN_MISMATCH');
   const key='level6-bitunix|'+j.symbol+'|'+j.timeframe+'|'+j.startMs;
   const dogeRepair=preferDogeRepair&&!older&&isApprovedDogeRepair(j);
+  const targeted=preferDec03Repair?dec03Proof(j,older):null;
   try{
    let sha=await readStoredWindow(db,j,key),inserted=0;
    if(!sha){
@@ -89,19 +121,21 @@ export async function runExpansionBatch(db,{limit=3,elapsedBudgetMs=45000,prefli
     const z=await fetchHourlyVerifiedWindow({symbol:j.symbol,timeframe:j.timeframe,closedBars:j.bars,nowMs:Date.now(),historicalEndExclusiveMs:j.endMs,fetchPage,retries:1},{fetchWindow:guardedFetch,allowAnchorChain:dogeRepair});
     need(z.readback.status==='STABLE_TWO_READS','EXPANSION_SOURCE_'+(z.first?.reason??z.readback.reason));
     if(dogeRepair)need(z.first.provenance.rawSha256===DOGE_REPAIR_SHA,'DOGE_REPAIR_SOURCE_CHANGED');
+    if(targeted)need(z.first.provenance.rawSha256===targeted.rawSha&&z.first.provenance.derivedSha256===targeted.derivedSha,'DEC03_APPROVED_SOURCE_CHANGED');
     const v=validateHistoricalSource(z.first,z.readback,{expansionOnly:true,olderExpansionOnly:older});
     need(v.symbol===j.symbol&&v.timeframe===j.timeframe&&v.startMs===j.startMs&&v.endMs===j.endMs&&v.rows.length===j.bars,'WINDOW_PROOF_MISMATCH');
     const saved=await ingestVerifiedHistoricalSource(db,{first:z.first,repeat:z.readback,sourceKey:key,archiveEvidence:true,expansionOnly:true,olderExpansionOnly:older});
     inserted=saved.insertedBars;sha=await readStoredWindow(db,j,key);need(sha,'EXPANSION_RECEIPT_MISSING');
    }
    if(dogeRepair)need(sha===DOGE_REPAIR_SHA,'DOGE_REPAIR_RECEIPT_CHANGED');
+   if(targeted)need(sha===targeted.rawSha,'DEC03_APPROVED_RECEIPT_CHANGED');
    const save=await db.query("UPDATE cj_l6_expansion_windows SET status='VERIFIED',source_sha256=$3,inserted_bars=$4,lease_token=NULL,lease_until=NULL,error=NULL,updated_at=now() WHERE id=$1 AND lease_token=$2 RETURNING id",[j.id,token,sha,inserted]);
    need(save.rowCount===1,'LEASE_LOST');
-   results.push({symbol:j.symbol,timeframe:j.timeframe,bars:j.bars,inserted,status:'VERIFIED',sourceSha256:sha,...(dogeRepair?{repair:'APPROVED_DOGE_ANCHOR_CHAIN',windowId:j.id,startMs:j.startMs,endMs:j.endMs}: {})});
+   results.push({symbol:j.symbol,timeframe:j.timeframe,bars:j.bars,inserted,status:'VERIFIED',sourceSha256:sha,...(targeted?{repair:'DEC03_EXACT_VERIFIED_RETRY',windowId:j.id,startMs:j.startMs,endMs:j.endMs}:{}),...(dogeRepair?{repair:'APPROVED_DOGE_ANCHOR_CHAIN',windowId:j.id,startMs:j.startMs,endMs:j.endMs}: {})});
   }catch(e){
    const reason=String(e?.message??e).slice(0,180);
    await db.query("UPDATE cj_l6_expansion_windows SET status=CASE WHEN attempts>=5 THEN 'BLOCKED' ELSE 'RETRY' END,error=$3,lease_token=NULL,lease_until=now()+interval '1 hour'*power(2,LEAST(attempts-1,4)),updated_at=now() WHERE id=$1 AND lease_token=$2",[j.id,token,reason]);
-   results.push({symbol:j.symbol,timeframe:j.timeframe,bars:j.bars,status:'BLOCKED',reason});
+   results.push({symbol:j.symbol,timeframe:j.timeframe,bars:j.bars,status:'BLOCKED',reason,windowId:j.id,startMs:j.startMs,endMs:j.endMs});
    if(/CAPACITY_GUARD|STORAGE_BUDGET|STORAGE_USAGE_UNKNOWN/.test(reason))break;
   }
  }
