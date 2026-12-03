@@ -71,12 +71,36 @@ const approved1h={
     }
   }
 };
+// Frozen 30M official proof from CI 47141356650.
+const approved30m={
+  "2022-02": {
+    "bars": 1344,
+    "recovered": 144,
+    "sequence": "fcbdb62a2fc8210bad3a8f58932d67d0abd3d3b79676f4df76a9358db2b266bb",
+    "sources": {
+      "2022-02": "41e26dcaa66b498b440ced503772e0047bdcb980827531b0dbc29a0a672ec377",
+      "2022-02-26": "b4c6e2e1f7bab1ac31fae78a192e77e376b068597f2dd4ede276d8dad043aa8b",
+      "2022-02-27": "6dca19b25aeeb162b4ce567048b28a47b7daeb657dca4a1968220993c9ff63cc",
+      "2022-02-28": "723adf46463a55f3f374bdd98e4bac1d22ae9a928315ffd865cb7698bbd46a86"
+    }
+  },
+  "2022-04": {
+    "bars": 1440,
+    "recovered": 96,
+    "sequence": "a59446a5b35498797cf89fabc9d7bea8c0a99bd17a22eb455cdab810c8a16967",
+    "sources": {
+      "2022-04": "113b8528c6348284b8d71ce29bbe4ac9bf4b95ec3a329c2b3040a86f8504c18a",
+      "2022-04-01": "b37cda411187cde4617dfc051a5c34d3b34b6c1d9fe69a306986e68ad8b0deb4",
+      "2022-04-02": "76a41da42438407a7500899b69197d4e9b7f9a5a3536861ee19a4b5230ffc4b5"
+    }
+  }
+};
 export const XRP_MERGE_VERSION='CJ_BINANCE_XRP_COMPOSITE_V1';
 export const XRP_INTEGRATION_VERSION='CJ_BINANCE_XRP_COMPOSITE_INTEGRATION_V1';
-export const XRP_KEYS=Object.freeze([['1d',approved],['4h',approved4h],['1h',approved1h]].flatMap(([tf,proof])=>Object.keys(proof).map(p=>'data/futures/um/monthly/klines/XRPUSDT/'+tf+'/XRPUSDT-'+tf+'-'+p+'.zip')));
+export const XRP_KEYS=Object.freeze([['1d',approved],['4h',approved4h],['1h',approved1h],['30m',approved30m]].flatMap(([tf,proof])=>Object.keys(proof).map(p=>'data/futures/um/monthly/klines/XRPUSDT/'+tf+'/XRPUSDT-'+tf+'-'+p+'.zip')));
 export function xrpProof(j){
- if(j.symbol!=='XRPUSDT'||!['1d','4h','1h'].includes(j.timeframe)||!XRP_KEYS.includes(j.key))return null;
- const period=j.key.slice(-11,-4),p=({ '1d':approved,'4h':approved4h,'1h':approved1h }[j.timeframe])[period],start=Date.parse(period+'-01T00:00:00Z'),end=start+p.bars*({'1d':86400000,'4h':14400000,'1h':3600000}[j.timeframe]);
+ if(j.symbol!=='XRPUSDT'||!['1d','4h','1h','30m'].includes(j.timeframe)||!XRP_KEYS.includes(j.key))return null;
+ const period=j.key.slice(-11,-4),p=({ '1d':approved,'4h':approved4h,'1h':approved1h,'30m':approved30m }[j.timeframe])[period],start=Date.parse(period+'-01T00:00:00Z'),end=start+p.bars*({'1d':86400000,'4h':14400000,'1h':3600000,'30m':1800000}[j.timeframe]);
  if(j.startMs!==start||j.endMs!==end||j.archiveStart!==start||j.archiveEnd!==end||j.bars!==p.bars)throw Error('XRP_TARGET_SCOPE');
  return p;
 }
