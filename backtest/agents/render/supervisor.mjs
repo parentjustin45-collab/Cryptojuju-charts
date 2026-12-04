@@ -13,7 +13,7 @@ import {SPECIALISTS,dueSpecialists,utcSlot,assessBitunixData,summarizeDiagnostic
 import {initializeSpecialistMemory} from './knowledge.mjs';
 import {initializeArchive,archiveAgentArtifacts,archiveCapacity} from './archive.mjs';
 import {runHistoricalBridgeIfEnabled} from './historical-bridge-scheduler.mjs';
-import {runBinanceBatch,runBinanceExpansionBatch} from './binance-library.mjs';
+import {runBinanceBatch,runBinanceExpansionBatch,runBinanceCohort3Batch} from './binance-library.mjs';
 import {runOlderHistoryBatch} from './older-history-worker.mjs';
 import {runOlderDiagnostic} from './older-history-diagnostic.mjs';
 import {runPepeAnchorRecovery} from './older-pepe-anchor-recovery.mjs';
@@ -368,7 +368,12 @@ export async function main(){
   const db=observePool(await initializeDb());
   const expandBinance=async(opts={})=>{
     if(process.env.CJ_XRP_COMPOSITE_REPAIR_ENABLED==='1')try{console.log('CJ_XRP_COMPOSITE_REPAIR '+JSON.stringify(await observePhase('XRP_COMPOSITE_REPAIR',()=>runXrpRepair(db))));}catch(e){console.error('CJ_XRP_COMPOSITE_REPAIR_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'REPAIR_BLOCKED'));}
-    return runBinanceExpansionBatch(db,opts);
+    const result=await runBinanceExpansionBatch(db,opts);
+    // Reuse only the now-idle Binance slot. Never start cohort 3 until both older cohorts are verified.
+    if(result.status==='BINANCE_BATCH_COMPLETE'&&result.verifiedArchives===2075&&result.verifiedBars===1597750&&result.results.length===0){
+      console.log('CJ_BINANCE_COHORT3 '+JSON.stringify(await runBinanceCohort3Batch(db,opts)));
+    }
+    return result;
   };
   let busy=false,lastCycle=null,lastError=null;
   const tick=async()=>{

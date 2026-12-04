@@ -1,0 +1,731 @@
+{
+  "sourceRun": 47304570963,
+  "sourceJob": 144944201111,
+  "results": [
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "ATOMUSDT",
+      "timeframe": "15m",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 175296,
+      "archiveCount": 83,
+      "zipBytes": 7518285,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/ATOMUSDT/15m/ATOMUSDT-15m-2021-11.zip",
+          "sha256": "a3a4403e6dd877d7ec50ba065cbd1700c35f788256f0d02d86415be6dbe32408",
+          "zipBytes": 129887,
+          "firstMs": 1635724800000,
+          "lastMs": 1638315900000,
+          "bars": 2880
+        },
+        {
+          "key": "data/futures/um/daily/klines/ATOMUSDT/15m/ATOMUSDT-15m-2026-11-23.zip",
+          "sha256": "e736e492420eaf3fcedfc25d3842897d8efa9381744c15e8b4095784c7183b92",
+          "zipBytes": 4221,
+          "firstMs": 1795392000000,
+          "lastMs": 1795477500000,
+          "bars": 96
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "ATOMUSDT",
+      "timeframe": "1d",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 1826,
+      "archiveCount": 83,
+      "zipBytes": 122327,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/ATOMUSDT/1d/ATOMUSDT-1d-2021-11.zip",
+          "sha256": "b6e4e5298692fdf91bc75dadbe266f6f7ee0d1cc14dffb2e0f2595ae81f50e55",
+          "zipBytes": 1853,
+          "firstMs": 1635724800000,
+          "lastMs": 1638230400000,
+          "bars": 30
+        },
+        {
+          "key": "data/futures/um/daily/klines/ATOMUSDT/1d/ATOMUSDT-1d-2026-11-23.zip",
+          "sha256": "7a21858c49e73156f5f8a85c77051e5370e0a7ffbd061bbc3d9bf537c16c458d",
+          "zipBytes": 347,
+          "firstMs": 1795392000000,
+          "lastMs": 1795392000000,
+          "bars": 1
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "ATOMUSDT",
+      "timeframe": "1h",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 43824,
+      "archiveCount": 83,
+      "zipBytes": 2040408,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/ATOMUSDT/1h/ATOMUSDT-1h-2021-11.zip",
+          "sha256": "1a4ea55ec979d95f213abcc7e62bdeec8207145f6b7192232d34b333ad42faf0",
+          "zipBytes": 34728,
+          "firstMs": 1635724800000,
+          "lastMs": 1638313200000,
+          "bars": 720
+        },
+        {
+          "key": "data/futures/um/daily/klines/ATOMUSDT/1h/ATOMUSDT-1h-2026-11-23.zip",
+          "sha256": "4a4dce5982b735d9f53ca85a1968ba00def280ebd93f6ff45a6b13d3462494f0",
+          "zipBytes": 1357,
+          "firstMs": 1795392000000,
+          "lastMs": 1795474800000,
+          "bars": 24
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "ATOMUSDT",
+      "timeframe": "30m",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 87648,
+      "archiveCount": 83,
+      "zipBytes": 3913259,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/ATOMUSDT/30m/ATOMUSDT-30m-2021-11.zip",
+          "sha256": "cf90904d9cc644fc5f53877cd5bd5d0192e0633fe015e4ad1ffb516333e0ac0a",
+          "zipBytes": 67237,
+          "firstMs": 1635724800000,
+          "lastMs": 1638315000000,
+          "bars": 1440
+        },
+        {
+          "key": "data/futures/um/daily/klines/ATOMUSDT/30m/ATOMUSDT-30m-2026-11-23.zip",
+          "sha256": "dbdd93686a5520d3d567f9fce1a0e0ef7d7fa4d92e27d0127f4ee4937531fed0",
+          "zipBytes": 2343,
+          "firstMs": 1795392000000,
+          "lastMs": 1795476600000,
+          "bars": 48
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "ATOMUSDT",
+      "timeframe": "4h",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 10956,
+      "archiveCount": 83,
+      "zipBytes": 572409,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/ATOMUSDT/4h/ATOMUSDT-4h-2021-11.zip",
+          "sha256": "46baf4ed081c4dcc56a7f7114ed49a7b5174125143e8ef17ee7de9fdc3787d55",
+          "zipBytes": 9516,
+          "firstMs": 1635724800000,
+          "lastMs": 1638302400000,
+          "bars": 180
+        },
+        {
+          "key": "data/futures/um/daily/klines/ATOMUSDT/4h/ATOMUSDT-4h-2026-11-23.zip",
+          "sha256": "9f5bda6f92de416386c7478a720b0616161984344044a6fe08ea3b504870574e",
+          "zipBytes": 583,
+          "firstMs": 1795392000000,
+          "lastMs": 1795464000000,
+          "bars": 6
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "DOTUSDT",
+      "timeframe": "15m",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 175296,
+      "archiveCount": 83,
+      "zipBytes": 7233658,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/DOTUSDT/15m/DOTUSDT-15m-2021-11.zip",
+          "sha256": "bd0a17933ac4020c0845da47cecc5f8ab9e011f2e33b8149a538cf3a5b226499",
+          "zipBytes": 126392,
+          "firstMs": 1635724800000,
+          "lastMs": 1638315900000,
+          "bars": 2880
+        },
+        {
+          "key": "data/futures/um/daily/klines/DOTUSDT/15m/DOTUSDT-15m-2026-11-23.zip",
+          "sha256": "5cde3f64842f5c2f0641e84c4660e2f83b146e61c0234d094b7c44b4360944a4",
+          "zipBytes": 4630,
+          "firstMs": 1795392000000,
+          "lastMs": 1795477500000,
+          "bars": 96
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "DOTUSDT",
+      "timeframe": "1d",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 1826,
+      "archiveCount": 83,
+      "zipBytes": 119387,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/DOTUSDT/1d/DOTUSDT-1d-2021-11.zip",
+          "sha256": "cbc265000bda37f8b9b2e3382b0af1a807cda6d00ce97d11dbae0982bd423811",
+          "zipBytes": 1822,
+          "firstMs": 1635724800000,
+          "lastMs": 1638230400000,
+          "bars": 30
+        },
+        {
+          "key": "data/futures/um/daily/klines/DOTUSDT/1d/DOTUSDT-1d-2026-11-23.zip",
+          "sha256": "92519822ee0c44d6f61413aab6684fe3c67801e7d2ccfc38a12f66c034244442",
+          "zipBytes": 350,
+          "firstMs": 1795392000000,
+          "lastMs": 1795392000000,
+          "bars": 1
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "DOTUSDT",
+      "timeframe": "1h",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 43824,
+      "archiveCount": 83,
+      "zipBytes": 1968952,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/DOTUSDT/1h/DOTUSDT-1h-2021-11.zip",
+          "sha256": "33b901cceded295ad35d5cd8d9e14f95e2bc96598d743be254a1165e95f4ec94",
+          "zipBytes": 33900,
+          "firstMs": 1635724800000,
+          "lastMs": 1638313200000,
+          "bars": 720
+        },
+        {
+          "key": "data/futures/um/daily/klines/DOTUSDT/1h/DOTUSDT-1h-2026-11-23.zip",
+          "sha256": "4ab2ff69bca6bf174287db83cfe9990697d6493b0bdbbb5c45bddf4c621c953d",
+          "zipBytes": 1447,
+          "firstMs": 1795392000000,
+          "lastMs": 1795474800000,
+          "bars": 24
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "DOTUSDT",
+      "timeframe": "30m",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 87648,
+      "archiveCount": 83,
+      "zipBytes": 3768941,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/DOTUSDT/30m/DOTUSDT-30m-2021-11.zip",
+          "sha256": "7728095b7c6bdfd9fbab1a70efeb013bb4e396155503297c3041bf93d8344b91",
+          "zipBytes": 65534,
+          "firstMs": 1635724800000,
+          "lastMs": 1638315000000,
+          "bars": 1440
+        },
+        {
+          "key": "data/futures/um/daily/klines/DOTUSDT/30m/DOTUSDT-30m-2026-11-23.zip",
+          "sha256": "3a02fb508e8245b40c758f85972c51d8348a612bcc33cfa2b74e3f81b807f80d",
+          "zipBytes": 2538,
+          "firstMs": 1795392000000,
+          "lastMs": 1795476600000,
+          "bars": 48
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "DOTUSDT",
+      "timeframe": "4h",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 10956,
+      "archiveCount": 83,
+      "zipBytes": 553651,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/DOTUSDT/4h/DOTUSDT-4h-2021-11.zip",
+          "sha256": "d348a903d4884e81a4b24b40e936506973e5afee25265f2adddc2d4f6b2c4cc8",
+          "zipBytes": 9270,
+          "firstMs": 1635724800000,
+          "lastMs": 1638302400000,
+          "bars": 180
+        },
+        {
+          "key": "data/futures/um/daily/klines/DOTUSDT/4h/DOTUSDT-4h-2026-11-23.zip",
+          "sha256": "aa076a0a588a6118705d3b5f70006bfed96ace92601f0aff96c9a17d7045d1e6",
+          "zipBytes": 605,
+          "firstMs": 1795392000000,
+          "lastMs": 1795464000000,
+          "bars": 6
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "LINKUSDT",
+      "timeframe": "15m",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 175296,
+      "archiveCount": 83,
+      "zipBytes": 7844334,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/LINKUSDT/15m/LINKUSDT-15m-2021-11.zip",
+          "sha256": "446104a44916ad737720e64db6c5cd98d7ef6a47ffa4a7340a49408b9061ab00",
+          "zipBytes": 131150,
+          "firstMs": 1635724800000,
+          "lastMs": 1638315900000,
+          "bars": 2880
+        },
+        {
+          "key": "data/futures/um/daily/klines/LINKUSDT/15m/LINKUSDT-15m-2026-11-23.zip",
+          "sha256": "b91d8c579673d8e6c9444527cc0a808774c82a80f2f0dda04830d24e70afd427",
+          "zipBytes": 4526,
+          "firstMs": 1795392000000,
+          "lastMs": 1795477500000,
+          "bars": 96
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "LINKUSDT",
+      "timeframe": "1d",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 1826,
+      "archiveCount": 83,
+      "zipBytes": 125366,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/LINKUSDT/1d/LINKUSDT-1d-2021-11.zip",
+          "sha256": "869487571579a6daa7ec6da73774aee25cc9acf4415c95c2a9ef3622a9f62ad8",
+          "zipBytes": 1868,
+          "firstMs": 1635724800000,
+          "lastMs": 1638230400000,
+          "bars": 30
+        },
+        {
+          "key": "data/futures/um/daily/klines/LINKUSDT/1d/LINKUSDT-1d-2026-11-23.zip",
+          "sha256": "2f9dcadba3019a8607311a57e364eb6b7222a57027625d78f8ada33063349fe9",
+          "zipBytes": 350,
+          "firstMs": 1795392000000,
+          "lastMs": 1795392000000,
+          "bars": 1
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "LINKUSDT",
+      "timeframe": "1h",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 43824,
+      "archiveCount": 83,
+      "zipBytes": 2118870,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/LINKUSDT/1h/LINKUSDT-1h-2021-11.zip",
+          "sha256": "7e1c02b361318c6075e6e813ca5ac11fef90ada30324595142a390c79397e7cb",
+          "zipBytes": 35073,
+          "firstMs": 1635724800000,
+          "lastMs": 1638313200000,
+          "bars": 720
+        },
+        {
+          "key": "data/futures/um/daily/klines/LINKUSDT/1h/LINKUSDT-1h-2026-11-23.zip",
+          "sha256": "f749a0a9205259d646cd1e683b72d5b98daa5d4999f9c98142009205f16a206d",
+          "zipBytes": 1436,
+          "firstMs": 1795392000000,
+          "lastMs": 1795474800000,
+          "bars": 24
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "LINKUSDT",
+      "timeframe": "30m",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 87648,
+      "archiveCount": 83,
+      "zipBytes": 4072080,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/LINKUSDT/30m/LINKUSDT-30m-2021-11.zip",
+          "sha256": "22bb6d6a7a34ded8911b61921c8eb3ded9ed3a4d7f4b0a9c94e24ae98daabc39",
+          "zipBytes": 67824,
+          "firstMs": 1635724800000,
+          "lastMs": 1638315000000,
+          "bars": 1440
+        },
+        {
+          "key": "data/futures/um/daily/klines/LINKUSDT/30m/LINKUSDT-30m-2026-11-23.zip",
+          "sha256": "76f99f061af44615a383536e96823cfb8224aab538244caf79b7448f6ca2ecbc",
+          "zipBytes": 2490,
+          "firstMs": 1795392000000,
+          "lastMs": 1795476600000,
+          "bars": 48
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "LINKUSDT",
+      "timeframe": "4h",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 10956,
+      "archiveCount": 83,
+      "zipBytes": 590887,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/LINKUSDT/4h/LINKUSDT-4h-2021-11.zip",
+          "sha256": "c1c3d28ba3df10fd037117357d3226f70075ef03d2f7255cff9ec8b73902ac69",
+          "zipBytes": 9564,
+          "firstMs": 1635724800000,
+          "lastMs": 1638302400000,
+          "bars": 180
+        },
+        {
+          "key": "data/futures/um/daily/klines/LINKUSDT/4h/LINKUSDT-4h-2026-11-23.zip",
+          "sha256": "1fccbc937e5f35061a6b3f05bf53430cd948889b342f95c660105a74a8509d07",
+          "zipBytes": 594,
+          "firstMs": 1795392000000,
+          "lastMs": 1795464000000,
+          "bars": 6
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "LTCUSDT",
+      "timeframe": "15m",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 175296,
+      "archiveCount": 83,
+      "zipBytes": 7666762,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/LTCUSDT/15m/LTCUSDT-15m-2021-11.zip",
+          "sha256": "d0eedf71974904e19f7bdf8aa7168efd9286242e1986513d98baaeace379aca3",
+          "zipBytes": 132791,
+          "firstMs": 1635724800000,
+          "lastMs": 1638315900000,
+          "bars": 2880
+        },
+        {
+          "key": "data/futures/um/daily/klines/LTCUSDT/15m/LTCUSDT-15m-2026-11-23.zip",
+          "sha256": "a395a9964f5e34d58bbe86c383d9b1f512f5d6de4cb102ebd3fb25c8aad7b69b",
+          "zipBytes": 4470,
+          "firstMs": 1795392000000,
+          "lastMs": 1795477500000,
+          "bars": 96
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "LTCUSDT",
+      "timeframe": "1d",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 1826,
+      "archiveCount": 83,
+      "zipBytes": 124070,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/LTCUSDT/1d/LTCUSDT-1d-2021-11.zip",
+          "sha256": "34a668bf3c56677e835bec62e3cdd7a1292147e21dafb826899d9714c7b406c9",
+          "zipBytes": 1896,
+          "firstMs": 1635724800000,
+          "lastMs": 1638230400000,
+          "bars": 30
+        },
+        {
+          "key": "data/futures/um/daily/klines/LTCUSDT/1d/LTCUSDT-1d-2026-11-23.zip",
+          "sha256": "a2b83721db047f432eae1c6d02be8f1bb2a5a53d9520def9177941a2f0a53ec0",
+          "zipBytes": 347,
+          "firstMs": 1795392000000,
+          "lastMs": 1795392000000,
+          "bars": 1
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "LTCUSDT",
+      "timeframe": "1h",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 43824,
+      "archiveCount": 83,
+      "zipBytes": 2076544,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/LTCUSDT/1h/LTCUSDT-1h-2021-11.zip",
+          "sha256": "0cbbe16c54c62df5d4c816f7a282f52ddbf04e735f47c405d68086dd2eb3f05a",
+          "zipBytes": 35530,
+          "firstMs": 1635724800000,
+          "lastMs": 1638313200000,
+          "bars": 720
+        },
+        {
+          "key": "data/futures/um/daily/klines/LTCUSDT/1h/LTCUSDT-1h-2026-11-23.zip",
+          "sha256": "472ba0b948effb1a8ab72214ccca7e19956a66de43a97eea65496e4c020d88e0",
+          "zipBytes": 1416,
+          "firstMs": 1795392000000,
+          "lastMs": 1795474800000,
+          "bars": 24
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "LTCUSDT",
+      "timeframe": "30m",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 87648,
+      "archiveCount": 83,
+      "zipBytes": 3983935,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/LTCUSDT/30m/LTCUSDT-30m-2021-11.zip",
+          "sha256": "c77e34fbc17b3f2a0bc31424e0f12b19e119b2914d999bb097c85f61412f4d6b",
+          "zipBytes": 68621,
+          "firstMs": 1635724800000,
+          "lastMs": 1638315000000,
+          "bars": 1440
+        },
+        {
+          "key": "data/futures/um/daily/klines/LTCUSDT/30m/LTCUSDT-30m-2026-11-23.zip",
+          "sha256": "f09c8d831cb632f427fbd16861dfee8314f649e5a8882d184c84990cf9a1fce6",
+          "zipBytes": 2471,
+          "firstMs": 1795392000000,
+          "lastMs": 1795476600000,
+          "bars": 48
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "LTCUSDT",
+      "timeframe": "4h",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 10956,
+      "archiveCount": 83,
+      "zipBytes": 581792,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/LTCUSDT/4h/LTCUSDT-4h-2021-11.zip",
+          "sha256": "69fce68574c325f9360181423fc690d9a31c8ddcad5a2c931f1f858d757990fd",
+          "zipBytes": 9779,
+          "firstMs": 1635724800000,
+          "lastMs": 1638302400000,
+          "bars": 180
+        },
+        {
+          "key": "data/futures/um/daily/klines/LTCUSDT/4h/LTCUSDT-4h-2026-11-23.zip",
+          "sha256": "1bceaaf36bc939198ce92cfbc1f8bacd5f5519f58f124322586bc4c18a60dc92",
+          "zipBytes": 589,
+          "firstMs": 1795392000000,
+          "lastMs": 1795464000000,
+          "bars": 6
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "TRXUSDT",
+      "timeframe": "15m",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 175296,
+      "archiveCount": 83,
+      "zipBytes": 7397768,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/TRXUSDT/15m/TRXUSDT-15m-2021-11.zip",
+          "sha256": "d92937cc26bee946177af713e73334fc8995b3dc7bb14b72a7cf7c5da5117e15",
+          "zipBytes": 125179,
+          "firstMs": 1635724800000,
+          "lastMs": 1638315900000,
+          "bars": 2880
+        },
+        {
+          "key": "data/futures/um/daily/klines/TRXUSDT/15m/TRXUSDT-15m-2026-11-23.zip",
+          "sha256": "9b10bad6e113f4b32ec6af7ce0997a018f7ca922a41f98d016dc1383bd2703c3",
+          "zipBytes": 4330,
+          "firstMs": 1795392000000,
+          "lastMs": 1795477500000,
+          "bars": 96
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "TRXUSDT",
+      "timeframe": "1d",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 1826,
+      "archiveCount": 83,
+      "zipBytes": 120421,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/TRXUSDT/1d/TRXUSDT-1d-2021-11.zip",
+          "sha256": "3183905ff24ab3fb186cb71b804b8857b6834ba88413fc41ee7d2392cea9e160",
+          "zipBytes": 1806,
+          "firstMs": 1635724800000,
+          "lastMs": 1638230400000,
+          "bars": 30
+        },
+        {
+          "key": "data/futures/um/daily/klines/TRXUSDT/1d/TRXUSDT-1d-2026-11-23.zip",
+          "sha256": "c17329577e608b485a722b084fb1bc919d03c5da08dfea48a017620b3981d0e3",
+          "zipBytes": 346,
+          "firstMs": 1795392000000,
+          "lastMs": 1795392000000,
+          "bars": 1
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "TRXUSDT",
+      "timeframe": "1h",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 43824,
+      "archiveCount": 83,
+      "zipBytes": 2007351,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/TRXUSDT/1h/TRXUSDT-1h-2021-11.zip",
+          "sha256": "94f26977a5c562deae5ed12eb0c094139438f2ef81bb42e99bba43643d1bdeb9",
+          "zipBytes": 33651,
+          "firstMs": 1635724800000,
+          "lastMs": 1638313200000,
+          "bars": 720
+        },
+        {
+          "key": "data/futures/um/daily/klines/TRXUSDT/1h/TRXUSDT-1h-2026-11-23.zip",
+          "sha256": "6db2489a52e83d442619be1f737f44554e36a468f1d0bea50a01b73f8cab6068",
+          "zipBytes": 1379,
+          "firstMs": 1795392000000,
+          "lastMs": 1795474800000,
+          "bars": 24
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "TRXUSDT",
+      "timeframe": "30m",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 87648,
+      "archiveCount": 83,
+      "zipBytes": 3849188,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/TRXUSDT/30m/TRXUSDT-30m-2021-11.zip",
+          "sha256": "7a0b65386af5b91159cfbeab9fc96ab16fa530d2fd540c1985fa40955666f3ab",
+          "zipBytes": 64901,
+          "firstMs": 1635724800000,
+          "lastMs": 1638315000000,
+          "bars": 1440
+        },
+        {
+          "key": "data/futures/um/daily/klines/TRXUSDT/30m/TRXUSDT-30m-2026-11-23.zip",
+          "sha256": "cf0bcb8925e4d653c4e3441131cd964441dfe47b7821d901f1d42f563900cbab",
+          "zipBytes": 2391,
+          "firstMs": 1795392000000,
+          "lastMs": 1795476600000,
+          "bars": 48
+        }
+      ]
+    },
+    {
+      "status": "INVENTORY_READY",
+      "symbol": "TRXUSDT",
+      "timeframe": "4h",
+      "firstAvailableMs": 1637712000000,
+      "endMs": 1795478400000,
+      "targetBars": 10956,
+      "archiveCount": 83,
+      "zipBytes": 562835,
+      "internalMissing": [],
+      "samples": [
+        {
+          "key": "data/futures/um/monthly/klines/TRXUSDT/4h/TRXUSDT-4h-2021-11.zip",
+          "sha256": "151340cd2480f896e7c22644d17b46019133b76f04d54fd57f3e52dcf1510f63",
+          "zipBytes": 9253,
+          "firstMs": 1635724800000,
+          "lastMs": 1638302400000,
+          "bars": 180
+        },
+        {
+          "key": "data/futures/um/daily/klines/TRXUSDT/4h/TRXUSDT-4h-2026-11-23.zip",
+          "sha256": "249f60507344aaf38aad37e85e48b6cc72c163530ce2b9782ebd388e15320a2b",
+          "zipBytes": 582,
+          "firstMs": 1795392000000,
+          "lastMs": 1795464000000,
+          "bars": 6
+        }
+      ]
+    }
+  ]
+}

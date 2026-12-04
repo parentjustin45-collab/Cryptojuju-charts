@@ -10,8 +10,16 @@ const INV=JSON.parse(await readFile(new URL('../../research/binance-five-year-in
 export const PROTOCOL='CJ_BINANCE_UM_ARCHIVES_20261127_V1',TARGET=1280806;
 export const EXPANSION_PROTOCOL='CJ_BINANCE_UM_ARCHIVES_20261201_V1',EXPANSION_TARGET=1597750;
 const EXP=JSON.parse(await readFile(new URL('../../research/binance-expansion-inventory-2026-12-01.json',import.meta.url),'utf8'));
+// Third immutable cohort. Official inventory CI 47304570963, 25/25 pairs.
+export const COHORT3_PROTOCOL='CJ_BINANCE_UM_ARCHIVES_20261204_V1',COHORT3_TARGET=1597750,COHORT3_ARCHIVES=2075,COHORT3_ZIP_BYTES=70933480;
+const C3=JSON.parse(await readFile(new URL('../../research/binance-cohort3-inventory-2026-12-04.json',import.meta.url),'utf8'));
 function scope(protocol){
  if(protocol===PROTOCOL)return {inventory:INV,target:TARGET,archives:1775};
+ if(protocol===COHORT3_PROTOCOL){
+  const expected=['ATOMUSDT','DOTUSDT','LINKUSDT','LTCUSDT','TRXUSDT'];
+  insist(C3.results.length===25&&new Set(C3.results.map(r=>r.symbol+':'+r.timeframe)).size===25&&C3.results.every(r=>expected.includes(r.symbol)&&['1d','4h','1h','30m','15m'].includes(r.timeframe)&&r.firstAvailableMs===Date.UTC(2021,10,24)&&r.endMs===Date.UTC(2026,10,24)&&r.samples.length===2&&r.samples.every(s=>/^[a-f0-9]{64}$/.test(s.sha256)))&&C3.results.reduce((n,r)=>n+r.zipBytes,0)===COHORT3_ZIP_BYTES,'COHORT3_SCOPE_INVALID');
+  return {inventory:C3,target:COHORT3_TARGET,archives:COHORT3_ARCHIVES};
+ }
  insist(protocol===EXPANSION_PROTOCOL,'INVALID_BINANCE_PROTOCOL');
  const expected=['ADAUSDT','AVAXUSDT','BNBUSDT','DOGEUSDT','XRPUSDT'];
  insist(EXP.results.length===25&&new Set(EXP.results.map(r=>r.symbol+':'+r.timeframe)).size===25&&EXP.results.every(r=>expected.includes(r.symbol)&&['1d','4h','1h','30m','15m'].includes(r.timeframe)&&r.firstAvailableMs===Date.UTC(2021,10,24)&&r.endMs===Date.UTC(2026,10,24)&&r.samples.length===2&&r.samples.every(s=>/^[a-f0-9]{64}$/.test(s.sha256))),'EXPANSION_SCOPE_INVALID');
@@ -151,4 +159,30 @@ export async function runBinanceExpansionBatch(db,opts={}){
  if(Number(legacy.rows[0]?.n)!==1775||Number(legacy.rows[0]?.bars)!==TARGET)return {status:'EXPANSION_WAIT_LEGACY'};
  const r=await runBinanceBatch(db,{...opts,protocol:EXPANSION_PROTOCOL});
  return {...r,protocol:EXPANSION_PROTOCOL};
+}
+
+// Admission is separate from the older immutable plans; no old archive is re-imported.
+export async function cohort3Admission(db){
+ const previous=await db.query("SELECT q.protocol,count(*)::int AS total,coalesce(sum(q.bars),0)::int AS bars,count(*) FILTER(WHERE q.status='VERIFIED' AND r.archive_key IS NOT NULL AND r.bars=q.bars)::int AS verified FROM cj_binance_um_archive_queue q LEFT JOIN cj_binance_um_receipts r USING(archive_key) WHERE q.protocol=ANY($1::text[]) GROUP BY q.protocol",[[PROTOCOL,EXPANSION_PROTOCOL]]);
+ if(previous.rows.length!==2||![[PROTOCOL,1775,TARGET],[EXPANSION_PROTOCOL,2075,EXPANSION_TARGET]].every(([p,n,b])=>previous.rows.some(r=>r.protocol===p&&Number(r.total)===n&&Number(r.verified)===n&&Number(r.bars)===b)))return {status:'COHORT3_WAIT_PREVIOUS'};
+ const stats=await db.query("SELECT count(*)::int AS archives,coalesce(sum(bars),0)::int AS bars,coalesce(sum(bars) FILTER(WHERE status<>'VERIFIED'),0)::int AS remaining FROM cj_binance_um_archive_queue WHERE protocol=$1",[COHORT3_PROTOCOL]);
+ const s=stats.rows[0];insist(s&&(Number(s.archives)===0||Number(s.archives)===COHORT3_ARCHIVES&&Number(s.bars)===COHORT3_TARGET),'COHORT3_QUEUE_SCOPE');
+ const remaining=Number(s.archives)===0?COHORT3_TARGET:Number(s.remaining);
+ if(!remaining)return {status:'COHORT3_COMPLETE',verifiedArchives:COHORT3_ARCHIVES,verifiedBars:COHORT3_TARGET,targetArchives:COHORT3_ARCHIVES,targetBars:COHORT3_TARGET,protocol:COHORT3_PROTOCOL,counts:[{status:'VERIFIED',archives:COHORT3_ARCHIVES,bars:COHORT3_TARGET}],results:[],noTrading:true};
+ const tables=await db.query("SELECT to_regclass('public.cj_l6_expansion_windows') AS t,pg_database_size(current_database())::bigint AS bytes");
+ if(!tables.rows[0]?.t)return {status:'COHORT3_WAIT_BITUNIX_CAPACITY'};
+ const bit=await db.query("SELECT coalesce(sum(bars) FILTER(WHERE status<>'VERIFIED'),0)::int AS remaining FROM cj_l6_expansion_windows");
+ const bitunixRemaining=Number(bit.rows[0]?.remaining);
+ insist(Number.isSafeInteger(remaining)&&remaining>=0&&Number.isSafeInteger(bitunixRemaining)&&bitunixRemaining>=0,'COHORT3_CAPACITY_COUNTS');
+ const additionalBytes=(remaining+bitunixRemaining)*1024+COHORT3_ZIP_BYTES+128*1024*1024;
+ const capacity=storageState(Number(tables.rows[0].bytes),undefined,additionalBytes);
+ const projection={remaining,bitunixRemaining,additionalBytes,projectedBytes:capacity.dbBytes+additionalBytes,thresholdBytes:capacity.thresholdBytes,withinGuard:!capacity.warning,estimateOnly:true};
+ return {status:capacity.warning?'COHORT3_CAPACITY_REVIEW':'COHORT3_READY',projection};
+}
+export async function runBinanceCohort3Batch(db,opts={}){
+ if(process.memoryUsage().rss>350*1024*1024)return {status:'PAUSED_MEMORY',protocol:COHORT3_PROTOCOL};
+ const admission=await cohort3Admission(db);
+ if(admission.status!=='COHORT3_READY')return {...admission,protocol:COHORT3_PROTOCOL};
+ const r=await runBinanceBatch(db,{...opts,protocol:COHORT3_PROTOCOL});
+ return {...r,protocol:COHORT3_PROTOCOL,projection:admission.projection};
 }
