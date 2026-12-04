@@ -1,5 +1,5 @@
 // Frozen official-source proof from GitHub Actions 46861119950. No synthetic candles.
-import {PROTOCOL,EXPANSION_PROTOCOL} from './binance-library.mjs';
+import {PROTOCOL,EXPANSION_PROTOCOL,COHORT3_PROTOCOL} from './binance-library.mjs';
 const approved={
   "2022-02": {
     "bars": 28,
@@ -130,10 +130,73 @@ export function xrpProof(j){
 }
 export function repairScope(j,protocol){
  if(protocol===PROTOCOL)return j.symbol==='SOLUSDT'&&/2022-(02|04)\.zip$/.test(j.key)&&['1d','4h','1h','30m','15m'].includes(j.timeframe);
- return protocol===EXPANSION_PROTOCOL&&!!xrpProof(j);
+ return protocol===EXPANSION_PROTOCOL?!!xrpProof(j):protocol===COHORT3_PROTOCOL&&!!dec04ArchiveProof(j);
 }
 export function requireXrpProof(j,sources,merged){
  const p=xrpProof(j);if(!p)return;
  const expected=Object.entries(p.sources);
  if(sources.length!==expected.length||merged.rows.length!==p.bars||merged.recoveredBars!==p.recovered||merged.sequenceSha256!==p.sequence||!expected.every(([period,digest])=>sources.some(s=>s.key==='data/futures/um/'+(period.length===7?'monthly':'daily')+'/klines/XRPUSDT/'+j.timeframe+'/XRPUSDT-'+j.timeframe+'-'+period+'.zip'&&s.sha256===digest)))throw Error('XRP_APPROVED_PROOF_CHANGED');
+}
+
+// Exact official-source proof from diagnostic CI 47411761193. Only four Daily archives.
+const dec04Approved=Object.freeze({
+  "data/futures/um/monthly/klines/LTCUSDT/1d/LTCUSDT-1d-2022-02.zip": {
+    "bars": 28,
+    "recovered": 3,
+    "sequence": "6aa6f77f7dc634e7b4b85e5fb9cbb8021308eabd70678e275356da75af8daff3",
+    "sources": {
+      "data/futures/um/monthly/klines/LTCUSDT/1d/LTCUSDT-1d-2022-02.zip": "b3335bc23b05bc2ab23a0eccb9dd57a19590b1bac57948c0d44cd9a6a54a6464",
+      "data/futures/um/daily/klines/LTCUSDT/1d/LTCUSDT-1d-2022-02-26.zip": "2b9e2d68d430e393804b2f6f5da5dd1b6249323d61ceef68efc0bdb6b254d28e",
+      "data/futures/um/daily/klines/LTCUSDT/1d/LTCUSDT-1d-2022-02-27.zip": "445ae8e665ff835c8e950edb98d49ebad285090ba1c44eb6eb98af4eb80f2383",
+      "data/futures/um/daily/klines/LTCUSDT/1d/LTCUSDT-1d-2022-02-28.zip": "ce9814b2ac54a5095562d6b9e3e627c948138973d3d610d795b481002d95de41"
+    }
+  },
+  "data/futures/um/monthly/klines/LTCUSDT/1d/LTCUSDT-1d-2022-04.zip": {
+    "bars": 30,
+    "recovered": 2,
+    "sequence": "01bda969e80a98a1c69c890817e7b748ad98cd0f7d37e01fe7995ac84c44f7cb",
+    "sources": {
+      "data/futures/um/monthly/klines/LTCUSDT/1d/LTCUSDT-1d-2022-04.zip": "2f2dd8f5f0e7727b4642cb3f4dd76d1af575e05a18666719046e354f826b5f67",
+      "data/futures/um/daily/klines/LTCUSDT/1d/LTCUSDT-1d-2022-04-01.zip": "1c269aa8c1945ce86be5b2367b7f6e129f2b8567e5ab3f9d561efa1e76a4e70e",
+      "data/futures/um/daily/klines/LTCUSDT/1d/LTCUSDT-1d-2022-04-02.zip": "6ffbe22b9b2cdad227fe6bb68222e0211b0427b7e7f160f9ccce57a715c24051"
+    }
+  },
+  "data/futures/um/monthly/klines/TRXUSDT/1d/TRXUSDT-1d-2022-02.zip": {
+    "bars": 28,
+    "recovered": 3,
+    "sequence": "76bdecf75f7b097efa491f35337287ea73625da0acbf677fb5bcadce9aade2ff",
+    "sources": {
+      "data/futures/um/monthly/klines/TRXUSDT/1d/TRXUSDT-1d-2022-02.zip": "1745dd0045d6b9ebb03fa259e729ef7f84cfa69c0d850ca94e60e2a2ec0a9039",
+      "data/futures/um/daily/klines/TRXUSDT/1d/TRXUSDT-1d-2022-02-26.zip": "f032a1fb5332c9fb07cf6df210847a788acab9e052b2736831c1fe675893577b",
+      "data/futures/um/daily/klines/TRXUSDT/1d/TRXUSDT-1d-2022-02-27.zip": "4d3d1998c07d4d3fc9eb3745a3443132044425bb4e1556ccac8300fe9d98c4ea",
+      "data/futures/um/daily/klines/TRXUSDT/1d/TRXUSDT-1d-2022-02-28.zip": "7440438c8c833173a0315d3ea4762f40108f5d956467724cde1b5c127c11c160"
+    }
+  },
+  "data/futures/um/monthly/klines/TRXUSDT/1d/TRXUSDT-1d-2022-04.zip": {
+    "bars": 30,
+    "recovered": 2,
+    "sequence": "1008fa391b9e070a356a14e71f52a61a9d26dd4bbc7ae6a34560ff2051dcb221",
+    "sources": {
+      "data/futures/um/monthly/klines/TRXUSDT/1d/TRXUSDT-1d-2022-04.zip": "60bf80dcd95d025799958411b446f99ce3761308921ed7d90e6b7ae7430b0258",
+      "data/futures/um/daily/klines/TRXUSDT/1d/TRXUSDT-1d-2022-04-01.zip": "6275304d98d8fc105eb42dc5b6732e337c046e181643077bc8ddedde6c87a6cb",
+      "data/futures/um/daily/klines/TRXUSDT/1d/TRXUSDT-1d-2022-04-02.zip": "0260047ce9c4d941d04c978e7b399cb52cefc62b451e308e12683c6f95afc0d6"
+    }
+  }
+});
+export const DEC04_KEYS=Object.freeze(Object.keys(dec04Approved));
+export const DEC04_MERGE_VERSION='CJ_BINANCE_DEC04_COMPOSITE_V1',DEC04_INTEGRATION_VERSION='CJ_BINANCE_DEC04_COMPOSITE_INTEGRATION_V1';
+export function dec04ArchiveProof(j){
+ const p=dec04Approved[j?.key];if(!p)return null;
+ const match=j.key.match(/^data\/futures\/um\/monthly\/klines\/(LTCUSDT|TRXUSDT)\/1d\/\1-1d-(2022-(?:02|04))\.zip$/);
+ if(!match||j.symbol!==match[1]||j.timeframe!=='1d')throw Error('DEC04_TARGET_SCOPE');
+ const start=Date.parse(match[2]+'-01T00:00:00Z'),end=start+p.bars*86400000;
+ if(j.startMs!==start||j.endMs!==end||j.archiveStart!==start||j.archiveEnd!==end||j.bars!==p.bars)throw Error('DEC04_TARGET_SCOPE');
+ return p;
+}
+export function repairProtocol(j){return j.symbol==='XRPUSDT'?EXPANSION_PROTOCOL:['LTCUSDT','TRXUSDT'].includes(j.symbol)?COHORT3_PROTOCOL:PROTOCOL;}
+export function requireRepairProof(j,sources,merged){
+ requireXrpProof(j,sources,merged);
+ const p=dec04ArchiveProof(j);if(!p)return;
+ const expected=Object.entries(p.sources);
+ if(sources.length!==expected.length||merged.rows.length!==p.bars||merged.recoveredBars!==p.recovered||merged.sequenceSha256!==p.sequence||!expected.every(([key,digest])=>sources.some(s=>s.key===key&&s.sha256===digest)))throw Error('DEC04_APPROVED_PROOF_CHANGED');
 }

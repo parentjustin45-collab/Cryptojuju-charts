@@ -46,6 +46,7 @@ import {runConfluencePilot} from './level6-confluence-pilot.mjs';
 import {runValidationPilot} from './level6-validation-worker.mjs';
 import {createDrainableCycle} from './drainable-cycle.mjs';
 import {observePool,observePhase} from './pg-performance-observation.mjs';
+import {runDec04Repair} from './dec04-binance-repair.mjs';
 import {runXrpRepair} from './binance-xrp-repair.mjs';
 import {runForemanObservation} from './level6-foreman.mjs';
 import {dryRunForemanAi,runForemanAi} from './level6-foreman-ai.mjs';
@@ -371,6 +372,7 @@ export async function main(){
     const result=await runBinanceExpansionBatch(db,opts);
     // Reuse only the now-idle Binance slot. Never start cohort 3 until both older cohorts are verified.
     if(result.status==='BINANCE_BATCH_COMPLETE'&&result.verifiedArchives===2075&&result.verifiedBars===1597750&&result.results.length===0){
+      try{console.log('CJ_DEC04_BINANCE_REPAIR '+JSON.stringify(await observePhase('DEC04_BINANCE_REPAIR',()=>runDec04Repair(db))));}catch(e){console.error('CJ_DEC04_BINANCE_REPAIR_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'REPAIR_BLOCKED'));}
       console.log('CJ_BINANCE_COHORT3 '+JSON.stringify(await runBinanceCohort3Batch(db,opts)));
     }
     return result;

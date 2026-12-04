@@ -1,11 +1,11 @@
 /* Staged, lossless merge of official Binance files. Canonical receipts are
  * single-ZIP receipts; do not pretend a composite is a native monthly ZIP. */
 import {createHash} from 'node:crypto';
-import {planArchives,downloadArchiveBytes,extractCsv,PROTOCOL,EXPANSION_PROTOCOL} from './binance-library.mjs';
+import {planArchives,downloadArchiveBytes,extractCsv,PROTOCOL,EXPANSION_PROTOCOL,COHORT3_PROTOCOL} from './binance-library.mjs';
 import {inspectCsv} from './binance-gap-diagnostic.mjs';
 import {VERIFIED_INTERVALS} from '../research-batch.mjs';
 import {storageState} from './storage-policy.mjs';
-import {repairScope,xrpProof,XRP_KEYS,XRP_MERGE_VERSION,requireXrpProof} from './binance-xrp-repair-scope.mjs';
+import {repairScope,repairProtocol,XRP_KEYS,XRP_MERGE_VERSION,DEC04_KEYS,DEC04_MERGE_VERSION,requireRepairProof} from './binance-xrp-repair-scope.mjs';
 export const VERSION='CJ_BINANCE_SOL_COMPOSITE_V1';
 const sha=x=>createHash('sha256').update(x).digest('hex'),need=(v,m)=>{if(!v)throw Error(m)};
 const iso=t=>new Date(t).toISOString().slice(0,10),DAY=86400000;
@@ -45,7 +45,7 @@ export function mergeRows(j,monthly,daily){
  return {rows:ordered,sequenceSha256:seq.digest('hex'),recoveredBars:ordered.length-monthly.size};
 }
 export async function buildComposite(j,{fetchImpl=fetch,download=downloadArchiveBytes}={}){
- need(repairScope(j,j.symbol==='XRPUSDT'?EXPANSION_PROTOCOL:PROTOCOL),'MERGE_SCOPE');
+ need(repairScope(j,repairProtocol(j)),'MERGE_SCOPE');
  const m=await download(j,fetchImpl),parsed=parseCompositeSource(j,m),dates=parsed.check.missingDays;
  need(dates.length<=3,'MERGE_TOO_MANY_DAYS');
  const sources=[{job:j,...m}],daily=[];
@@ -53,22 +53,22 @@ export async function buildComposite(j,{fetchImpl=fetch,download=downloadArchive
   const job=dailyJob(j,date),data=await download(job,fetchImpl),p=parseCompositeSource(job,data);need(p.check.missing.length===0,'MERGE_DAILY_INCOMPLETE');sources.push({job,...data});daily.push({job,rows:p.rows});
  }
  const merged=mergeRows(j,parsed.rows,daily);
- requireXrpProof(j,sources.map(s=>({key:s.job.key,sha256:s.digest})),merged);
+ requireRepairProof(j,sources.map(s=>({key:s.job.key,sha256:s.digest})),merged);
  return {sources,...merged};
 }
 export async function runBinanceGapMerge(db,{env=process.env,fetchImpl=fetch,protocol=PROTOCOL}={}){
- need([PROTOCOL,EXPANSION_PROTOCOL].includes(protocol),'MERGE_PROTOCOL');
+ need([PROTOCOL,EXPANSION_PROTOCOL,COHORT3_PROTOCOL].includes(protocol),'MERGE_PROTOCOL');
  if(env.CJ_BINANCE_GAP_MERGE_ENABLED!=='1')return {status:'MERGE_DISABLED'};
  if(process.memoryUsage().rss>280*1048576)return {status:'PAUSED_MEMORY'};
  const cap=await db.query('SELECT pg_database_size(current_database())::bigint AS bytes');if(storageState(Number(cap.rows[0]?.bytes)).warning)return {status:'PAUSED_STORAGE'};
  await db.query("CREATE TABLE IF NOT EXISTS cj_binance_gap_composites (id char(64) PRIMARY KEY,archive_key text UNIQUE NOT NULL,status text NOT NULL,report text,report_sha256 char(64),created_at timestamptz NOT NULL DEFAULT now())");
  await db.query("CREATE TABLE IF NOT EXISTS cj_binance_gap_composite_sources (id char(64) NOT NULL REFERENCES cj_binance_gap_composites(id),source_key text NOT NULL,zip_sha256 char(64) NOT NULL,zip_bytes bytea NOT NULL,PRIMARY KEY(id,source_key))");
- const q=await db.query("SELECT archive_key,symbol,timeframe,start_ms,end_ms,bars FROM cj_binance_um_archive_queue WHERE protocol=$1 AND symbol=$2 AND ($1=$3 OR archive_key=ANY($4::text[])) AND status IN ('RETRY','BLOCKED') AND error='ARCHIVE_TARGET_GAP' ORDER BY priority",[protocol,protocol===PROTOCOL?'SOLUSDT':'XRPUSDT',PROTOCOL,XRP_KEYS]);
+ const q=await db.query("SELECT archive_key,symbol,timeframe,start_ms,end_ms,bars FROM cj_binance_um_archive_queue WHERE protocol=$1 AND symbol=ANY($2::text[]) AND ($1=$3 OR archive_key=ANY($4::text[])) AND status IN ('RETRY','BLOCKED') AND error='ARCHIVE_TARGET_GAP' ORDER BY priority",[protocol,protocol===PROTOCOL?['SOLUSDT']:protocol===EXPANSION_PROTOCOL?['XRPUSDT']:['LTCUSDT','TRXUSDT'],PROTOCOL,protocol===COHORT3_PROTOCOL?DEC04_KEYS:XRP_KEYS]);
  const jobs=new Map(planArchives(protocol).map(j=>[j.key,j]));
  for(const x of q.rows){
   const j=jobs.get(x.archive_key);need(j&&j.symbol===x.symbol&&j.timeframe===x.timeframe&&j.startMs===Number(x.start_ms)&&j.endMs===Number(x.end_ms)&&j.bars===Number(x.bars),'MERGE_QUEUE_SCOPE');
   if(!repairScope(j,protocol))continue;
-  const version=protocol===PROTOCOL?VERSION:XRP_MERGE_VERSION;
+  const version=protocol===PROTOCOL?VERSION:protocol===EXPANSION_PROTOCOL?XRP_MERGE_VERSION:DEC04_MERGE_VERSION;
   const id=sha(JSON.stringify([version,j.key]));
   const claim=await db.query("INSERT INTO cj_binance_gap_composites(id,archive_key,status) VALUES($1,$2,'PROBING') ON CONFLICT DO NOTHING RETURNING id",[id,j.key]);if(!claim.rowCount)continue;
   let composite;
