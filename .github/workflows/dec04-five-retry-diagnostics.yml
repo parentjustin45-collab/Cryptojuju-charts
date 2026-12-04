@@ -1,0 +1,25 @@
+name: Dec 04 five targeted retry diagnostics (read only)
+on:
+  push:
+    branches: [dev/dec04-five-retry-diagnostics]
+permissions:
+  contents: read
+jobs:
+  binance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node backtest/agents/render/dec04-ltc-trx-gap-diagnostic.mjs
+  bitunix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node backtest/agents/render/dec04-ada-target-probe.mjs
