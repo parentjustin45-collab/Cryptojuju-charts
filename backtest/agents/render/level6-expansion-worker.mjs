@@ -16,6 +16,21 @@ export const DOGE_REPAIR_ID='fb006ec12f7e9322896d8e8a6280baad770dd2ffefa843e6f9f
 export const DOGE_REPAIR_SHA='a2235c578d5324c238ecd9c1949e1509badf06ccf11ade8debad33ffc6174026';
 export function isApprovedDogeRepair(j){return j?.id===DOGE_REPAIR_ID&&j.symbol==='DOGEUSDT'&&j.timeframe==='30m'&&j.startMs===1735862400000&&j.endMs===1736726400000&&j.bars===480;}
 // Exact two read-only verified Bitunix candidates from CI 47068528355.
+export const XRP_15M_OLDER_PROOF=Object.freeze({
+  "id": "638bed2b231263692481c53425584509d72ca71ce7ca7718d34630cad04dc0cc",
+  "symbol": "XRPUSDT",
+  "timeframe": "15m",
+  "startMs": 1731501900000,
+  "endMs": 1731933900000,
+  "bars": 480,
+  "launchMs": 1719403200000,
+  "priority": 194,
+  "older": true,
+  "rawSha": "1e92010fc8b09eacdb4e314d05aabd77935d84febaba4cc1a5cee08d7a1cda5d",
+  "derivedSha": "706886b58487c7e1fcf0256c2656507b0f662f96410acb751227da4d2965cc85",
+  "anchorChain": true,
+  "anchorBars": 5
+});
 export const DEC03_PROOFS=Object.freeze([
   {
     "id": "8ff099f83d30eeca9b0c349a81fcfdc48a0ca9d20b66514923cb3feec23287d8",
@@ -44,7 +59,7 @@ export const DEC03_PROOFS=Object.freeze([
     "derivedSha": "7e504f54dcab6e5d1f44c9ded86eb27cd9249cfd78b930848b27a105831a239a"
   }
 ]);
-export function dec03Proof(j,older){return DEC03_PROOFS.find(p=>p.older===older&&['id','symbol','timeframe','startMs','endMs','bars'].every(k=>p[k]===j?.[k]))??null;}
+export function dec03Proof(j,older){return [...DEC03_PROOFS,XRP_15M_OLDER_PROOF].find(p=>p.older===older&&['id','symbol','timeframe','startMs','endMs','bars'].every(k=>p[k]===j?.[k]))??null;}
 export const OLDER_VERSION='CJ_LEVEL6_EXPANSION_OLDER_V1',OLDER_TARGET=131610;
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const need=(v,m)=>{if(!v)throw Error(m)};
@@ -98,12 +113,13 @@ export async function runExpansionBatch(db,{limit=3,elapsedBudgetMs=45000,prefli
  if(older&&(!Number.isFinite(plan.projection.projectedBytes)||!Number.isFinite(plan.projection.thresholdBytes)||plan.projection.projectedBytes+OLDER_TARGET*1024>=plan.projection.thresholdBytes))return {status:'OLDER_CAPACITY_REVIEW',noTrading:true};
  const jobs=await initializeExpansionQueue(db,plan,older),launched=Date.now(),results=[];
  const approvedId=preferDec03Repair?DEC03_PROOFS.find(p=>p.older===older)?.id??null:null;
+ const eveningId=preferDec03Repair&&older?XRP_15M_OLDER_PROOF.id:null;
  await db.query("UPDATE cj_l6_expansion_windows SET status='BLOCKED',error='FINAL_LEASE_EXPIRED',lease_token=NULL,lease_until=NULL WHERE protocol=$1 AND status='RUNNING' AND attempts>=5 AND lease_until<=now()",[protocol]);
  for(let i=0;i<limit&&(i===0||Date.now()-launched<elapsedBudgetMs);i++){
   const size=await db.query('SELECT pg_database_size(current_database())::bigint AS bytes');
   if(storageState(Number(size.rows[0]?.bytes)).warning||process.memoryUsage().rss>350*1024*1024)break;
   const token=randomUUID();
-  const q=await db.query("WITH next AS (SELECT id FROM cj_l6_expansion_windows WHERE protocol=$1 AND attempts<5 AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now()) OR (id=$5 AND status='RETRY' AND attempts=1 AND lease_token IS NULL AND error='EXPANSION_SOURCE_ONE_OR_BOTH_SNAPSHOTS_NOT_VERIFIED')) ORDER BY CASE WHEN $3::boolean AND id=$4 AND status IN ('RETRY','RUNNING') THEN 0 WHEN id=$5 AND status='RETRY' AND error='EXPANSION_SOURCE_ONE_OR_BOTH_SNAPSHOTS_NOT_VERIFIED' THEN 0 ELSE 1 END,attempts,priority FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE cj_l6_expansion_windows j SET status='RUNNING',attempts=attempts+1,lease_token=$2,lease_until=now()+interval '15 minutes',updated_at=now() FROM next WHERE j.id=next.id RETURNING trim(j.id) AS id,j.symbol,j.timeframe,j.start_ms,j.end_ms,j.bars",[protocol,token,preferDogeRepair&&!older,DOGE_REPAIR_ID,approvedId]);
+  const q=await db.query("WITH next AS (SELECT id FROM cj_l6_expansion_windows WHERE protocol=$1 AND attempts<5 AND (status='PENDING' OR (status IN ('RUNNING','RETRY') AND lease_until<=now()) OR (id=$5 AND status='RETRY' AND attempts=1 AND lease_token IS NULL AND error='EXPANSION_SOURCE_ONE_OR_BOTH_SNAPSHOTS_NOT_VERIFIED') OR (id=$6 AND status='RETRY' AND attempts=1 AND lease_token IS NULL AND error='EXPANSION_SOURCE_OHLC_PROVENANCE_OR_CONTINUITY_FAILED')) ORDER BY CASE WHEN $3::boolean AND id=$4 AND status IN ('RETRY','RUNNING') THEN 0 WHEN id=$5 AND status='RETRY' AND error='EXPANSION_SOURCE_ONE_OR_BOTH_SNAPSHOTS_NOT_VERIFIED' THEN 0 WHEN id=$6 AND status='RETRY' AND error='EXPANSION_SOURCE_OHLC_PROVENANCE_OR_CONTINUITY_FAILED' THEN 0 ELSE 1 END,attempts,priority FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE cj_l6_expansion_windows j SET status='RUNNING',attempts=attempts+1,lease_token=$2,lease_until=now()+interval '15 minutes',updated_at=now() FROM next WHERE j.id=next.id RETURNING trim(j.id) AS id,j.symbol,j.timeframe,j.start_ms,j.end_ms,j.bars",[protocol,token,preferDogeRepair&&!older,DOGE_REPAIR_ID,approvedId,eveningId]);
   if(!q.rowCount)break;
   const x=q.rows[0],j=jobs.get(x.id);
   need(j&&j.symbol===x.symbol&&j.timeframe===x.timeframe&&j.startMs===Number(x.start_ms)&&j.endMs===Number(x.end_ms)&&j.bars===Number(x.bars),'LEASE_PLAN_MISMATCH');
@@ -118,10 +134,10 @@ export async function runExpansionBatch(db,{limit=3,elapsedBudgetMs=45000,prefli
      need(opts.symbol===j.symbol&&opts.timeframe===j.timeframe&&opts.closedBars===j.bars&&opts.historicalEndExclusiveMs===j.endMs&&j.startMs-opts.anchorBars*step>=Math.ceil(j.launchMs/step)*step,'FETCH_SCOPE');
      return fetchWindow({...opts,expansionOnly:true,olderExpansionOnly:older});
     };
-    const z=await fetchHourlyVerifiedWindow({symbol:j.symbol,timeframe:j.timeframe,closedBars:j.bars,nowMs:Date.now(),historicalEndExclusiveMs:j.endMs,fetchPage,retries:1},{fetchWindow:guardedFetch,allowAnchorChain:dogeRepair});
+    const z=await fetchHourlyVerifiedWindow({symbol:j.symbol,timeframe:j.timeframe,closedBars:j.bars,nowMs:Date.now(),historicalEndExclusiveMs:j.endMs,fetchPage,retries:1},{fetchWindow:guardedFetch,allowAnchorChain:dogeRepair||targeted?.anchorChain===true});
     need(z.readback.status==='STABLE_TWO_READS','EXPANSION_SOURCE_'+(z.first?.reason??z.readback.reason));
     if(dogeRepair)need(z.first.provenance.rawSha256===DOGE_REPAIR_SHA,'DOGE_REPAIR_SOURCE_CHANGED');
-    if(targeted)need(z.first.provenance.rawSha256===targeted.rawSha&&z.first.provenance.derivedSha256===targeted.derivedSha,'DEC03_APPROVED_SOURCE_CHANGED');
+    if(targeted)need((!targeted.anchorChain||z.anchorBars===targeted.anchorBars)&&z.first.provenance.rawSha256===targeted.rawSha&&z.first.provenance.derivedSha256===targeted.derivedSha,'DEC03_APPROVED_SOURCE_CHANGED');
     const v=validateHistoricalSource(z.first,z.readback,{expansionOnly:true,olderExpansionOnly:older});
     need(v.symbol===j.symbol&&v.timeframe===j.timeframe&&v.startMs===j.startMs&&v.endMs===j.endMs&&v.rows.length===j.bars,'WINDOW_PROOF_MISMATCH');
     const saved=await ingestVerifiedHistoricalSource(db,{first:z.first,repeat:z.readback,sourceKey:key,archiveEvidence:true,expansionOnly:true,olderExpansionOnly:older});
@@ -131,7 +147,7 @@ export async function runExpansionBatch(db,{limit=3,elapsedBudgetMs=45000,prefli
    if(targeted)need(sha===targeted.rawSha,'DEC03_APPROVED_RECEIPT_CHANGED');
    const save=await db.query("UPDATE cj_l6_expansion_windows SET status='VERIFIED',source_sha256=$3,inserted_bars=$4,lease_token=NULL,lease_until=NULL,error=NULL,updated_at=now() WHERE id=$1 AND lease_token=$2 RETURNING id",[j.id,token,sha,inserted]);
    need(save.rowCount===1,'LEASE_LOST');
-   results.push({symbol:j.symbol,timeframe:j.timeframe,bars:j.bars,inserted,status:'VERIFIED',sourceSha256:sha,...(targeted?{repair:'DEC03_EXACT_VERIFIED_RETRY',windowId:j.id,startMs:j.startMs,endMs:j.endMs}:{}),...(dogeRepair?{repair:'APPROVED_DOGE_ANCHOR_CHAIN',windowId:j.id,startMs:j.startMs,endMs:j.endMs}: {})});
+   results.push({symbol:j.symbol,timeframe:j.timeframe,bars:j.bars,inserted,status:'VERIFIED',sourceSha256:sha,...(targeted?{repair:targeted.anchorChain?'XRP_15M_OLDER_EXACT_ANCHOR_CHAIN':'DEC03_EXACT_VERIFIED_RETRY',windowId:j.id,startMs:j.startMs,endMs:j.endMs}:{}),...(dogeRepair?{repair:'APPROVED_DOGE_ANCHOR_CHAIN',windowId:j.id,startMs:j.startMs,endMs:j.endMs}: {})});
   }catch(e){
    const reason=String(e?.message??e).slice(0,180);
    await db.query("UPDATE cj_l6_expansion_windows SET status=CASE WHEN attempts>=5 THEN 'BLOCKED' ELSE 'RETRY' END,error=$3,lease_token=NULL,lease_until=now()+interval '1 hour'*power(2,LEAST(attempts-1,4)),updated_at=now() WHERE id=$1 AND lease_token=$2",[j.id,token,reason]);
