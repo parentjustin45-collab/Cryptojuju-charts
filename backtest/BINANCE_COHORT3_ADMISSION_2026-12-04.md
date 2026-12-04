@@ -1,0 +1,2 @@
+# Cohort 3 inventory — 2026-12-04
+Approved by user: LINKUSDT, LTCUSDT, DOTUSDT, TRXUSDT, ATOMUSDT; five years or maximum listed history, same USD-M LAST_PRICE source and frozen UTC comparison window 2021-11-24 to 2026-11-24 exclusive. All five timeframes. Inventory of official ZIP/checksum pairs and verified boundary samples only; not full candle continuity. Preserve prior 3850 verified archives / 2878556 rows. Bitunix existing cohort stays active; separate admission after current cohort completion. No paid calls, no database writes, no changes to main or beta.

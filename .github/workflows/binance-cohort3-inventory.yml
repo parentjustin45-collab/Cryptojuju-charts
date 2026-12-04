@@ -1,0 +1,21 @@
+name: Binance cohort 3 five-year archive inventory
+on:
+  push:
+    branches: [dev/binance-cohort3-inventory]
+    paths:
+      - 'backtest/agents/render/binance-cohort3-inventory.py'
+      - '.github/workflows/binance-cohort3-inventory.yml'
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 backtest/agents/render/binance-cohort3-inventory.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: binance-cohort3-inventory
+          path: binance-cohort3-inventory/
