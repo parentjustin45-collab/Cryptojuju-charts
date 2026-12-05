@@ -208,13 +208,59 @@ const ltc4hApproved=Object.freeze({
   }
 });
 export const LTC_4H_KEYS=Object.freeze(Object.keys(ltc4hApproved));
-export const DEC04_KEYS=Object.freeze([...Object.keys(dec04Approved),...LTC_4H_KEYS]);
+// Four additional exact proofs, diagnostic 47536254767.
+const dec05Approved=Object.freeze({
+  "data/futures/um/monthly/klines/TRXUSDT/4h/TRXUSDT-4h-2022-02.zip": {
+    "bars": 168,
+    "recovered": 18,
+    "sequence": "514ae6f531344b461bd89e2aca613660030a0e61cab881a3420d43230b0d40cf",
+    "sources": {
+      "data/futures/um/monthly/klines/TRXUSDT/4h/TRXUSDT-4h-2022-02.zip": "881e873be9701a1835cf411c52046a9fde9d111c3f5d758da96954359bca0783",
+      "data/futures/um/daily/klines/TRXUSDT/4h/TRXUSDT-4h-2022-02-26.zip": "4a1144b37455852f8acb64b7af228f240586cd31a05d7614374b61bd10835182",
+      "data/futures/um/daily/klines/TRXUSDT/4h/TRXUSDT-4h-2022-02-27.zip": "34bec67c914fe76ce4759e39e13f9994598f97d131587baf7377522fa790c2df",
+      "data/futures/um/daily/klines/TRXUSDT/4h/TRXUSDT-4h-2022-02-28.zip": "71f30a9e88c49ff022208d565f2e421797a1ca9f728392a8663be06ce115b0ff"
+    }
+  },
+  "data/futures/um/monthly/klines/TRXUSDT/4h/TRXUSDT-4h-2022-04.zip": {
+    "bars": 180,
+    "recovered": 12,
+    "sequence": "afb872b11c50a1fb51e59fd4755d08043ae5e1961a64581d3acc513ae443fc64",
+    "sources": {
+      "data/futures/um/monthly/klines/TRXUSDT/4h/TRXUSDT-4h-2022-04.zip": "d4e88092508b9eeaf7bc03cb89f3ac2aab6a8490e5833e3af5335d34113c2294",
+      "data/futures/um/daily/klines/TRXUSDT/4h/TRXUSDT-4h-2022-04-01.zip": "f0e8d4e5a95a8e171ac108c5d6e1540fcfc84ea6efcaa58a440e1b42be496f02",
+      "data/futures/um/daily/klines/TRXUSDT/4h/TRXUSDT-4h-2022-04-02.zip": "9a0920ebb0da2a25a6756180183d756d726a8134e3364aebbaef811c5df4852a"
+    }
+  },
+  "data/futures/um/monthly/klines/LTCUSDT/1h/LTCUSDT-1h-2022-02.zip": {
+    "bars": 672,
+    "recovered": 72,
+    "sequence": "e47cb32a8468f63f309542fd784b87dd1f91e428627980662c185ac5f5957b25",
+    "sources": {
+      "data/futures/um/monthly/klines/LTCUSDT/1h/LTCUSDT-1h-2022-02.zip": "530edd9825fbaa53389576163d0e8954738def451398b5f5bba4f98182c50699",
+      "data/futures/um/daily/klines/LTCUSDT/1h/LTCUSDT-1h-2022-02-26.zip": "426ccd90cb2b9c17da9fc1ad4e7eb07067764a332066a8e7ec75c88e6ffcce18",
+      "data/futures/um/daily/klines/LTCUSDT/1h/LTCUSDT-1h-2022-02-27.zip": "5234c4c09c5347651c50813a2070111e920b261807ad6d3554946b9ae4a7f367",
+      "data/futures/um/daily/klines/LTCUSDT/1h/LTCUSDT-1h-2022-02-28.zip": "2516ad0fd306c2754ca3b341508b9a5df3beb607d8d25114359ba80a4d3beca1"
+    }
+  },
+  "data/futures/um/monthly/klines/LTCUSDT/1h/LTCUSDT-1h-2022-04.zip": {
+    "bars": 720,
+    "recovered": 48,
+    "sequence": "2667e49f9b53871930c4ecb536e1896d99a841d5a44829bb205ac932cc19eacb",
+    "sources": {
+      "data/futures/um/monthly/klines/LTCUSDT/1h/LTCUSDT-1h-2022-04.zip": "6c556dcf847b48ca020b56ab6c3e375a8e940b9c916d9f55c5b213488e5c9df8",
+      "data/futures/um/daily/klines/LTCUSDT/1h/LTCUSDT-1h-2022-04-01.zip": "b1dd41d59f59a6ebe3d625de71db3bb2f88717f526ba5d2e0fb04ba7aa8da9fa",
+      "data/futures/um/daily/klines/LTCUSDT/1h/LTCUSDT-1h-2022-04-02.zip": "3c9631ea621728f3ae38885dec7ac8276956fd8a4f45e8b71de0c6016e84559b"
+    }
+  }
+});
+export const DEC05_KEYS=Object.freeze(Object.keys(dec05Approved));
+export const DEC04_KEYS=Object.freeze([...Object.keys(dec04Approved),...LTC_4H_KEYS,...DEC05_KEYS]);
 export const DEC04_MERGE_VERSION='CJ_BINANCE_DEC04_COMPOSITE_V1',DEC04_INTEGRATION_VERSION='CJ_BINANCE_DEC04_COMPOSITE_INTEGRATION_V1';
 export function dec04ArchiveProof(j){
- const p=dec04Approved[j?.key]??ltc4hApproved[j?.key];if(!p)return null;
- const match=j.key.match(/^data\/futures\/um\/monthly\/klines\/(LTCUSDT|TRXUSDT)\/(1d|4h)\/\1-\2-(2022-(?:02|04))\.zip$/);
+ const p=dec04Approved[j?.key]??ltc4hApproved[j?.key]??dec05Approved[j?.key];if(!p)return null;
+ const match=j.key.match(/^data\/futures\/um\/monthly\/klines\/(LTCUSDT|TRXUSDT)\/(1d|4h|1h)\/\1-\2-(2022-(?:02|04))\.zip$/);
  if(!match||j.symbol!==match[1]||j.timeframe!==match[2])throw Error('DEC04_TARGET_SCOPE');
- const start=Date.parse(match[3]+'-01T00:00:00Z'),end=start+p.bars*(match[2]==='1d'?86400000:14400000);
+ const start=Date.parse(match[3]+'-01T00:00:00Z'),end=start+p.bars*({'1d':86400000,'4h':14400000,'1h':3600000}[match[2]]);
  if(j.startMs!==start||j.endMs!==end||j.archiveStart!==start||j.archiveEnd!==end||j.bars!==p.bars)throw Error('DEC04_TARGET_SCOPE');
  return p;
 }

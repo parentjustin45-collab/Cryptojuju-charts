@@ -1,0 +1,2 @@
+# Dec05 five exact repairs
+Official diagnostics 47536254767 and 47536292571. TRX 4h February/April 2022 and LTC 1h February/April 2022: 1740 canonical bars, 150 actual missing bars recovered, double SHA check. Six previously approved composites retain exact proofs and version identifiers. AVAX regular 15m c7b18ce8d25153cb2f73f33283a8355bc93f9df8be91d03816653582f8d8ed2f: 480 bars, four real anchors, 33 provenance corrections, stable two reads, zero unresolved. No synthetic data, no retry reset, no scheduling or budget changes. Verify canonical events before closure.
