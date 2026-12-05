@@ -24,6 +24,6 @@ try{
  for(const j of jobs){const r=await db.query("SELECT trim(zip_sha256) AS digest,trim(sequence_sha256) AS seq,zip_bytes,bars,receipt_kind FROM cj_binance_um_receipts WHERE archive_key=$1",[j.key]);assert.equal((await replayCanonicalBinanceReceipt(db,j,r.rows[0])).rows.length,j.bars);}
  assert.equal((await runDec04Repair(db,{env})).status,'DEC04_REPAIR_COMPLETE');assert.ok(priorDaily);assert.deepEqual(await snap(LTC_4H_KEYS),priorDaily);
  assert.deepEqual(await snap(),before);
- assert.equal((await db.query("SELECT count(*)::int AS n FROM cj_binance_um_candles WHERE archive_key=ANY($1::text[])",[exclude])).rows[0].n,464);
+ assert.equal((await db.query("SELECT count(*)::int AS n FROM cj_binance_um_candles WHERE archive_key=ANY($1::text[])",[DEC04_KEYS])).rows[0].n,464);
  console.log('CJ_DEC04_LTC_4H_PG PASS 348 new canonical bars; 116 prior daily rows preserved; 5923 unrelated queue rows unchanged during new repairs; idempotent');
 }finally{await db.end();}
