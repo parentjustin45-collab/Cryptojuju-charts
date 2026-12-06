@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import pg from 'pg';import {createHash} from 'node:crypto';import {gzipSync,gunzipSync} from 'node:zlib';
-import {campaignCases,pilotCases,runBinanceBaselinePilot,readCanonicalArchive} from './binance-baseline-pilot.mjs';
+import {campaignCases,pilotCases,runBinanceBaselinePilot,readCanonicalArchive,baselineAdmissionReady} from './binance-baseline-pilot.mjs';
 import {initBinance,downloadArchive,PROTOCOL,EXPANSION_PROTOCOL,COHORT3_PROTOCOL} from './binance-library.mjs';
 import {initializeAnomalyRegistry} from './historical-anomaly-registry.mjs';
 import {createStreamingReplay,CHANNELS} from './streaming-originals.mjs';
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const db=new pg.Pool({connectionString:process.env.CJ_TEST_POSTGRES_URL,max:3});
 try{
+ const done={status:'COHORT3_COMPLETE',verifiedArchives:2075,verifiedBars:1597750,results:[],counts:[{status:'VERIFIED',archives:2075,bars:1597750}]};
+ assert.equal(baselineAdmissionReady(done),true);assert.equal(baselineAdmissionReady({...done,status:'BINANCE_BATCH_COMPLETE'}),true);assert.equal(baselineAdmissionReady({...done,verifiedArchives:2074}),false);assert.equal(baselineAdmissionReady({...done,counts:[...done.counts,{status:'RETRY',archives:1,bars:2880}]}),false);assert.equal(baselineAdmissionReady({...done,results:[{}]}),false);console.log('CJ_BASELINE_PRODUCTION_STATUS_PASS');
  const cases=campaignCases(),pilots=pilotCases();assert.equal(cases.length,75);assert.equal(cases.reduce((n,c)=>n+c.bars,0),4476306);assert.equal(pilots[0].bars,1826);assert.equal(pilots[1].bars,175296);
  assert.equal((await runBinanceBaselinePilot(null)).status,'BASELINE_PILOT_DISABLED');
  for(const p of [PROTOCOL,EXPANSION_PROTOCOL,COHORT3_PROTOCOL])await initBinance(db,p);
