@@ -54,18 +54,21 @@
   ],
   "existingEvidencePolicy": {
     "tables": [
-      "cj_multiyear_replay_reports",
-      "cj_l6_cross_exchange_reports",
-      "cj_autonomous_experiments",
-      "cj_adaptive_research",
-      "cj_segment_stream_missions"
+      "cj_l6_cross_exchange_reports"
     ],
     "reuseOnlyExactIdentity": true,
     "partialCoverageIsEvidenceNotCompleteCampaign": true,
-    "doNotRepeatExistingCompatibleReports": true
+    "doNotRepeatExistingCompatibleReports": true,
+    "inventoryScope": "BINANCE_UM_ONLY: existing Binance-side matched Daily pilot reports and any exact campaign receipts if present; no new Bitunix audit or replay required.",
+    "preserveWithoutRerun": [
+      "cj_multiyear_replay_reports",
+      "cj_autonomous_experiments",
+      "cj_adaptive_research",
+      "cj_segment_stream_missions"
+    ]
   },
   "admissionGates": [
-    "Read-only inventory from internal PostgreSQL connection; compare archived reports and identities before creating work.",
+    "Inventory only existing Binance-side evidence and exact campaign receipts from internal PostgreSQL before creating work; do not require new Bitunix audit, comparisons, or replay. Existing matched Daily reports cover only their documented period and research step; they do not certify a full-period baseline unless the entire identity matches.",
     "Keep all previously reserved holdout data locked; a frozen descriptive baseline is distinct from tuning. Explicitly approve any new training partition and keep untouched independent validation; no training export of existing holdout.",
     "Verify canonical native/composite receipts and continuous UTC rows against frozen archive inventory; use correct exchange tick precision or document research step; no cross-exchange substitution.",
     "Verify frozen indicator versions, prefix causality, warm-up and boundary isolation, memory and storage guard with isolated Daily pilot then long 15m pilot; no production schedule or budget change without separate admission.",
@@ -748,5 +751,13 @@
       "bars": 10956,
       "archiveCount": 83
     }
-  ]
+  ],
+  "campaignScope": {
+    "exchange": "BINANCE_UM",
+    "baselineFirst": true,
+    "bitunixResearchDeferred": true,
+    "bitunixCollectionUnchanged": true,
+    "priorHoldoutProtectionUnchanged": true,
+    "productionExecutionAuthorizedByThisPlan": false
+  }
 }
