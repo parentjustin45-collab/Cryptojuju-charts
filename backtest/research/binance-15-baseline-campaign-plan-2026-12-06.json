@@ -1,0 +1,752 @@
+{
+  "status": "PLAN_ONLY_NOT_EXECUTED",
+  "protocol": "CJ_BINANCE_15_FROZEN_BASELINE_CAMPAIGN_DRAFT_V1",
+  "createdDate": "2026-12-06",
+  "sourceExchange": "BINANCE_UM",
+  "inventoryCommit": "d6790d6c8010097b89ee30f05d818c41645210a4",
+  "inventoryFiles": [
+    {
+      "path": "backtest/research/binance-five-year-inventory-2026-11-27.json",
+      "blobSha": "4bab31fd56560d8a64dcc95bc81212177d515169"
+    },
+    {
+      "path": "backtest/research/binance-expansion-inventory-2026-12-01.json",
+      "blobSha": "6ba432705cdc904791a18b927c6c8732a52666e8"
+    },
+    {
+      "path": "backtest/research/binance-cohort3-inventory-2026-12-04.json",
+      "blobSha": "41c988d96d75740ef9fe7582933023298e31e087"
+    }
+  ],
+  "productionCompletionEvidence": {
+    "apiCommit": "8408d35874017e06a6e1e7d51e0aafad58132b14",
+    "foremanAtUtc": "2026-12-06T20:18:50.690752681Z",
+    "archives": 5925,
+    "bars": 4476306
+  },
+  "baselineResearchReference": {
+    "commit": "d6790d6c8010097b89ee30f05d818c41645210a4",
+    "adapter": "backtest/agents/render/historical-multiyear-replay.mjs",
+    "implementations": [
+      "backtest/vector-ait-v1.mjs",
+      "backtest/speed-candle-v3.mjs",
+      "backtest/momentum-fusion-v1.mjs",
+      "backtest/agents/frank-test-v22-research.mjs",
+      "backtest/agents/cj-cipher-wavetrend-v1.mjs"
+    ],
+    "note": "Verify these frozen research implementations against intended original versions before admission; not a claim of Pine parity."
+  },
+  "caseCount": 75,
+  "indicatorCount": 5,
+  "baselineConfigurations": 375,
+  "firstCandidateConfigurations": 375,
+  "caseIdentityFields": [
+    "exchange",
+    "symbol",
+    "timeframe",
+    "startMs",
+    "endMs",
+    "verifiedSourceSequenceSha256",
+    "indicatorImplementationSha256",
+    "parameterSha256",
+    "priceStepPolicy",
+    "evaluationProtocolSha256"
+  ],
+  "existingEvidencePolicy": {
+    "tables": [
+      "cj_multiyear_replay_reports",
+      "cj_l6_cross_exchange_reports",
+      "cj_autonomous_experiments",
+      "cj_adaptive_research",
+      "cj_segment_stream_missions"
+    ],
+    "reuseOnlyExactIdentity": true,
+    "partialCoverageIsEvidenceNotCompleteCampaign": true,
+    "doNotRepeatExistingCompatibleReports": true
+  },
+  "admissionGates": [
+    "Read-only inventory from internal PostgreSQL connection; compare archived reports and identities before creating work.",
+    "Keep all previously reserved holdout data locked; a frozen descriptive baseline is distinct from tuning. Explicitly approve any new training partition and keep untouched independent validation; no training export of existing holdout.",
+    "Verify canonical native/composite receipts and continuous UTC rows against frozen archive inventory; use correct exchange tick precision or document research step; no cross-exchange substitution.",
+    "Verify frozen indicator versions, prefix causality, warm-up and boundary isolation, memory and storage guard with isolated Daily pilot then long 15m pilot; no production schedule or budget change without separate admission.",
+    "Generate candidates only after eligible baseline and training scope are approved. Compare same token/timeframe/period/metric contract; evaluate confirmed pivots, timing, false calls, good calls retained, forward excursions, fees and slippage where relevant; no future data in signals.",
+    "Preserve prior records, no repaint, no automatic promotion, no trading. Archive source hashes and candidate decisions. No new paid LLM calls without approved budget."
+  ],
+  "cases": [
+    {
+      "cohort": 1,
+      "symbol": "BTCUSDT",
+      "timeframe": "1h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 43824,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 1,
+      "symbol": "BTCUSDT",
+      "timeframe": "15m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 175296,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 1,
+      "symbol": "BTCUSDT",
+      "timeframe": "30m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 87648,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 1,
+      "symbol": "BTCUSDT",
+      "timeframe": "1d",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 1826,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 1,
+      "symbol": "BTCUSDT",
+      "timeframe": "4h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 10956,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 1,
+      "symbol": "ETHUSDT",
+      "timeframe": "15m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 175296,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 1,
+      "symbol": "ETHUSDT",
+      "timeframe": "1h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 43824,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 1,
+      "symbol": "ETHUSDT",
+      "timeframe": "4h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 10956,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 1,
+      "symbol": "ETHUSDT",
+      "timeframe": "30m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 87648,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 1,
+      "symbol": "ETHUSDT",
+      "timeframe": "1d",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 1826,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 1,
+      "symbol": "SOLUSDT",
+      "timeframe": "30m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 87648,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 1,
+      "symbol": "SOLUSDT",
+      "timeframe": "15m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 175296,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 1,
+      "symbol": "SOLUSDT",
+      "timeframe": "1h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 43824,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 1,
+      "symbol": "SOLUSDT",
+      "timeframe": "4h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 10956,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 1,
+      "symbol": "SOLUSDT",
+      "timeframe": "1d",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 1826,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 1,
+      "symbol": "HYPEUSDT",
+      "timeframe": "15m",
+      "startMs": 1748601000000,
+      "endMs": 1795478400000,
+      "bars": 52086,
+      "archiveCount": 41
+    },
+    {
+      "cohort": 1,
+      "symbol": "HYPEUSDT",
+      "timeframe": "30m",
+      "startMs": 1748601000000,
+      "endMs": 1795478400000,
+      "bars": 26043,
+      "archiveCount": 41
+    },
+    {
+      "cohort": 1,
+      "symbol": "HYPEUSDT",
+      "timeframe": "1h",
+      "startMs": 1748599200000,
+      "endMs": 1795478400000,
+      "bars": 13022,
+      "archiveCount": 41
+    },
+    {
+      "cohort": 1,
+      "symbol": "HYPEUSDT",
+      "timeframe": "4h",
+      "startMs": 1748592000000,
+      "endMs": 1795478400000,
+      "bars": 3256,
+      "archiveCount": 41
+    },
+    {
+      "cohort": 1,
+      "symbol": "HYPEUSDT",
+      "timeframe": "1d",
+      "startMs": 1748563200000,
+      "endMs": 1795478400000,
+      "bars": 543,
+      "archiveCount": 41
+    },
+    {
+      "cohort": 1,
+      "symbol": "1000PEPEUSDT",
+      "timeframe": "15m",
+      "startMs": 1683304200000,
+      "endMs": 1795478400000,
+      "bars": 124638,
+      "archiveCount": 65
+    },
+    {
+      "cohort": 1,
+      "symbol": "1000PEPEUSDT",
+      "timeframe": "30m",
+      "startMs": 1683304200000,
+      "endMs": 1795478400000,
+      "bars": 62319,
+      "archiveCount": 65
+    },
+    {
+      "cohort": 1,
+      "symbol": "1000PEPEUSDT",
+      "timeframe": "1h",
+      "startMs": 1683302400000,
+      "endMs": 1795478400000,
+      "bars": 31160,
+      "archiveCount": 65
+    },
+    {
+      "cohort": 1,
+      "symbol": "1000PEPEUSDT",
+      "timeframe": "4h",
+      "startMs": 1683302400000,
+      "endMs": 1795478400000,
+      "bars": 7790,
+      "archiveCount": 65
+    },
+    {
+      "cohort": 1,
+      "symbol": "1000PEPEUSDT",
+      "timeframe": "1d",
+      "startMs": 1683244800000,
+      "endMs": 1795478400000,
+      "bars": 1299,
+      "archiveCount": 65
+    },
+    {
+      "cohort": 2,
+      "symbol": "ADAUSDT",
+      "timeframe": "15m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 175296,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 2,
+      "symbol": "ADAUSDT",
+      "timeframe": "1d",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 1826,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 2,
+      "symbol": "ADAUSDT",
+      "timeframe": "1h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 43824,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 2,
+      "symbol": "ADAUSDT",
+      "timeframe": "30m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 87648,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 2,
+      "symbol": "ADAUSDT",
+      "timeframe": "4h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 10956,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 2,
+      "symbol": "AVAXUSDT",
+      "timeframe": "15m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 175296,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 2,
+      "symbol": "AVAXUSDT",
+      "timeframe": "1d",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 1826,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 2,
+      "symbol": "AVAXUSDT",
+      "timeframe": "1h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 43824,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 2,
+      "symbol": "AVAXUSDT",
+      "timeframe": "30m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 87648,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 2,
+      "symbol": "AVAXUSDT",
+      "timeframe": "4h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 10956,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 2,
+      "symbol": "BNBUSDT",
+      "timeframe": "15m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 175296,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 2,
+      "symbol": "BNBUSDT",
+      "timeframe": "1d",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 1826,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 2,
+      "symbol": "BNBUSDT",
+      "timeframe": "1h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 43824,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 2,
+      "symbol": "BNBUSDT",
+      "timeframe": "30m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 87648,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 2,
+      "symbol": "BNBUSDT",
+      "timeframe": "4h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 10956,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 2,
+      "symbol": "DOGEUSDT",
+      "timeframe": "15m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 175296,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 2,
+      "symbol": "DOGEUSDT",
+      "timeframe": "1d",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 1826,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 2,
+      "symbol": "DOGEUSDT",
+      "timeframe": "1h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 43824,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 2,
+      "symbol": "DOGEUSDT",
+      "timeframe": "30m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 87648,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 2,
+      "symbol": "DOGEUSDT",
+      "timeframe": "4h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 10956,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 2,
+      "symbol": "XRPUSDT",
+      "timeframe": "15m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 175296,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 2,
+      "symbol": "XRPUSDT",
+      "timeframe": "1d",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 1826,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 2,
+      "symbol": "XRPUSDT",
+      "timeframe": "1h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 43824,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 2,
+      "symbol": "XRPUSDT",
+      "timeframe": "30m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 87648,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 2,
+      "symbol": "XRPUSDT",
+      "timeframe": "4h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 10956,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "ATOMUSDT",
+      "timeframe": "15m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 175296,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "ATOMUSDT",
+      "timeframe": "1d",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 1826,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "ATOMUSDT",
+      "timeframe": "1h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 43824,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "ATOMUSDT",
+      "timeframe": "30m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 87648,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "ATOMUSDT",
+      "timeframe": "4h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 10956,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "DOTUSDT",
+      "timeframe": "15m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 175296,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "DOTUSDT",
+      "timeframe": "1d",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 1826,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "DOTUSDT",
+      "timeframe": "1h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 43824,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "DOTUSDT",
+      "timeframe": "30m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 87648,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "DOTUSDT",
+      "timeframe": "4h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 10956,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "LINKUSDT",
+      "timeframe": "15m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 175296,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "LINKUSDT",
+      "timeframe": "1d",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 1826,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "LINKUSDT",
+      "timeframe": "1h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 43824,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "LINKUSDT",
+      "timeframe": "30m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 87648,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "LINKUSDT",
+      "timeframe": "4h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 10956,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "LTCUSDT",
+      "timeframe": "15m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 175296,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "LTCUSDT",
+      "timeframe": "1d",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 1826,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "LTCUSDT",
+      "timeframe": "1h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 43824,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "LTCUSDT",
+      "timeframe": "30m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 87648,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "LTCUSDT",
+      "timeframe": "4h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 10956,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "TRXUSDT",
+      "timeframe": "15m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 175296,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "TRXUSDT",
+      "timeframe": "1d",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 1826,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "TRXUSDT",
+      "timeframe": "1h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 43824,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "TRXUSDT",
+      "timeframe": "30m",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 87648,
+      "archiveCount": 83
+    },
+    {
+      "cohort": 3,
+      "symbol": "TRXUSDT",
+      "timeframe": "4h",
+      "startMs": 1637712000000,
+      "endMs": 1795478400000,
+      "bars": 10956,
+      "archiveCount": 83
+    }
+  ]
+}
