@@ -1,0 +1,452 @@
+{
+  "protocolCandidate": "CJ_BITUNIX_COHORT3_20261205_V1",
+  "status": "PREFLIGHT_VERIFIED_NOT_ADMITTED",
+  "sourceRun": 47595268459,
+  "metadataSha256": "fa8d26761b2b81eadd53c8de34d3d6a18b786a496999d479d0b3670114e23ac4",
+  "rangeEndMs": 1795478400000,
+  "targetBars": 785089,
+  "results": [
+    {
+      "symbol": "ATOMUSDT",
+      "status": "OPEN",
+      "launchMs": 1712131200000,
+      "precision": 3,
+      "timeframe": "1d",
+      "first": 1712448000000,
+      "end": 1795478400000,
+      "bars": 961,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "09ff91611656cac0f03f648d713bae661c5e6e69b8a1ba4da1a919fa2149ad91"
+      },
+      "noHistoryWrites": true
+    },
+    {
+      "symbol": "ATOMUSDT",
+      "status": "OPEN",
+      "launchMs": 1712131200000,
+      "precision": 3,
+      "timeframe": "4h",
+      "first": 1712174400000,
+      "end": 1795478400000,
+      "bars": 5785,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "ef6cd0af2e2016fa5c9f7c7ebdf545aabb8fae46511393899a1dfa928d452c5c"
+      },
+      "noHistoryWrites": true
+    },
+    {
+      "symbol": "ATOMUSDT",
+      "status": "OPEN",
+      "launchMs": 1712131200000,
+      "precision": 3,
+      "timeframe": "1h",
+      "first": 1712142000000,
+      "end": 1795478400000,
+      "bars": 23149,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "db269b404a5e6dec48a69d2985e21050d1f645b09d4db39b82bc92ad77166b92"
+      },
+      "noHistoryWrites": true
+    },
+    {
+      "symbol": "ATOMUSDT",
+      "status": "OPEN",
+      "launchMs": 1712131200000,
+      "precision": 3,
+      "timeframe": "30m",
+      "first": 1712136600000,
+      "end": 1795478400000,
+      "bars": 46301,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "3f341b834167d9898e57d108f18110ad17821d1c4cd59725015bd1303bdb65f7"
+      },
+      "noHistoryWrites": true
+    },
+    {
+      "symbol": "ATOMUSDT",
+      "status": "OPEN",
+      "launchMs": 1712131200000,
+      "precision": 3,
+      "timeframe": "15m",
+      "first": 1712133900000,
+      "end": 1795478400000,
+      "bars": 92605,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "952bfe4f6ce5299d64d6ce7d74529d555fcbc00d187bac7ca5c3044949afa5c4"
+      },
+      "noHistoryWrites": true
+    },
+    {
+      "symbol": "DOTUSDT",
+      "status": "OPEN",
+      "launchMs": 1719403200000,
+      "precision": 4,
+      "timeframe": "1d",
+      "first": 1719705600000,
+      "end": 1795478400000,
+      "bars": 877,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "ee9655ca6c6fba91f23265503f097a82edaae15b620d6b1d4e6273d69b077e10"
+      },
+      "noHistoryWrites": true
+    },
+    {
+      "symbol": "DOTUSDT",
+      "status": "OPEN",
+      "launchMs": 1719403200000,
+      "precision": 4,
+      "timeframe": "4h",
+      "first": 1719446400000,
+      "end": 1795478400000,
+      "bars": 5280,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "fa33592b43656527dbd569563c361f858f400e88f4e805ccc03f31efca6355b9"
+      },
+      "noHistoryWrites": true
+    },
+    {
+      "symbol": "DOTUSDT",
+      "status": "OPEN",
+      "launchMs": 1719403200000,
+      "precision": 4,
+      "timeframe": "1h",
+      "first": 1719414000000,
+      "end": 1795478400000,
+      "bars": 21129,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "ea0efc23c501eb15caf787aaa911560de44cbd3d3ebdf71f2cc73c03d903f93c"
+      },
+      "noHistoryWrites": true
+    },
+    {
+      "symbol": "DOTUSDT",
+      "status": "OPEN",
+      "launchMs": 1719403200000,
+      "precision": 4,
+      "timeframe": "30m",
+      "first": 1719408600000,
+      "end": 1795478400000,
+      "bars": 42261,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "5932bb5e52a5a4bf882f1b0c2482734125a7533af35b51215d74ed1f79a3e735"
+      },
+      "noHistoryWrites": true
+    },
+    {
+      "symbol": "DOTUSDT",
+      "status": "OPEN",
+      "launchMs": 1719403200000,
+      "precision": 4,
+      "timeframe": "15m",
+      "first": 1719405900000,
+      "end": 1795478400000,
+      "bars": 84525,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "2d33d650d40f575bc051e45e7ae7bf5485ad05bc69220103a84b70f22cad87d7"
+      },
+      "noHistoryWrites": true
+    },
+    {
+      "symbol": "LINKUSDT",
+      "status": "OPEN",
+      "launchMs": 1719403200000,
+      "precision": 3,
+      "timeframe": "1d",
+      "first": 1719705600000,
+      "end": 1795478400000,
+      "bars": 877,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "ce6e97ac3c6bd131f30875ddd6b85ef7eca392f1b7d38808fc3dbe3dfc19d8c8"
+      },
+      "noHistoryWrites": true
+    },
+    {
+      "symbol": "LINKUSDT",
+      "status": "OPEN",
+      "launchMs": 1719403200000,
+      "precision": 3,
+      "timeframe": "4h",
+      "first": 1719446400000,
+      "end": 1795478400000,
+      "bars": 5280,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "5733da14f09d7f8939b37625b1419a91737dc21465111f0dbf59e2648b3a1e49"
+      },
+      "noHistoryWrites": true
+    },
+    {
+      "symbol": "LINKUSDT",
+      "status": "OPEN",
+      "launchMs": 1719403200000,
+      "precision": 3,
+      "timeframe": "1h",
+      "first": 1719414000000,
+      "end": 1795478400000,
+      "bars": 21129,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "b33eaf47a86f26cc4262387c0d7038e60ab30e8f31e6832d12f918017cd70a96"
+      },
+      "noHistoryWrites": true
+    },
+    {
+      "symbol": "LINKUSDT",
+      "status": "OPEN",
+      "launchMs": 1719403200000,
+      "precision": 3,
+      "timeframe": "30m",
+      "first": 1719408600000,
+      "end": 1795478400000,
+      "bars": 42261,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "7d077e4b0fd12df8b5270b4ff2a45790e9f773fd7cd79727c453856c428cb277"
+      },
+      "noHistoryWrites": true
+    },
+    {
+      "symbol": "LINKUSDT",
+      "status": "OPEN",
+      "launchMs": 1719403200000,
+      "precision": 3,
+      "timeframe": "15m",
+      "first": 1719405900000,
+      "end": 1795478400000,
+      "bars": 84525,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "6597a9e1e26f324af14e1559521aa2f1b288094365d332738e0d716c38f52b7e"
+      },
+      "noHistoryWrites": true
+    },
+    {
+      "symbol": "LTCUSDT",
+      "status": "OPEN",
+      "launchMs": 1719403200000,
+      "precision": 2,
+      "timeframe": "1d",
+      "first": 1719705600000,
+      "end": 1795478400000,
+      "bars": 877,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "cab7902441659ded177dc070fc8a0101b0cbbdb38d47e3e9c3b8b8aacd89eeee"
+      },
+      "noHistoryWrites": true
+    },
+    {
+      "symbol": "LTCUSDT",
+      "status": "OPEN",
+      "launchMs": 1719403200000,
+      "precision": 2,
+      "timeframe": "4h",
+      "first": 1719446400000,
+      "end": 1795478400000,
+      "bars": 5280,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "669d338c019b168f56c772e32d08b5d84deb3cb0cd871033ad4aee96505f63db"
+      },
+      "noHistoryWrites": true
+    },
+    {
+      "symbol": "LTCUSDT",
+      "status": "OPEN",
+      "launchMs": 1719403200000,
+      "precision": 2,
+      "timeframe": "1h",
+      "first": 1719414000000,
+      "end": 1795478400000,
+      "bars": 21129,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "8c37b92a7bc2f99629897730b3b1ade3178e659760c36310212cae11e5e265fd"
+      },
+      "noHistoryWrites": true
+    },
+    {
+      "symbol": "LTCUSDT",
+      "status": "OPEN",
+      "launchMs": 1719403200000,
+      "precision": 2,
+      "timeframe": "30m",
+      "first": 1719408600000,
+      "end": 1795478400000,
+      "bars": 42261,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "bb5360862ae98913473e62758263d9c6dc9cc8209dd8a3ccaa77de237460a5e5"
+      },
+      "noHistoryWrites": true
+    },
+    {
+      "symbol": "LTCUSDT",
+      "status": "OPEN",
+      "launchMs": 1719403200000,
+      "precision": 2,
+      "timeframe": "15m",
+      "first": 1719405900000,
+      "end": 1795478400000,
+      "bars": 84525,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "77b1e65b5ca457fdc774d19ab3ebc530ff7baaf24241655f384946116c26dca6"
+      },
+      "noHistoryWrites": true
+    },
+    {
+      "symbol": "TRXUSDT",
+      "status": "OPEN",
+      "launchMs": 1719403200000,
+      "precision": 5,
+      "timeframe": "1d",
+      "first": 1719705600000,
+      "end": 1795478400000,
+      "bars": 877,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "7b1ea41e89ec1268055b5d9f55b48c93f79f8eee4ec515ecd9ae20d3b7ddc148"
+      },
+      "noHistoryWrites": true
+    },
+    {
+      "symbol": "TRXUSDT",
+      "status": "OPEN",
+      "launchMs": 1719403200000,
+      "precision": 5,
+      "timeframe": "4h",
+      "first": 1719446400000,
+      "end": 1795478400000,
+      "bars": 5280,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "d682a66f97f5e51723d966ad7ee9cacf429d8056df1ca4488d2994d46838e2f4"
+      },
+      "noHistoryWrites": true
+    },
+    {
+      "symbol": "TRXUSDT",
+      "status": "OPEN",
+      "launchMs": 1719403200000,
+      "precision": 5,
+      "timeframe": "1h",
+      "first": 1719414000000,
+      "end": 1795478400000,
+      "bars": 21129,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "5709212001d26c4aa0219f34720297523018e762f87b2c8dd8405af0c5b5069e"
+      },
+      "noHistoryWrites": true
+    },
+    {
+      "symbol": "TRXUSDT",
+      "status": "OPEN",
+      "launchMs": 1719403200000,
+      "precision": 5,
+      "timeframe": "30m",
+      "first": 1719408600000,
+      "end": 1795478400000,
+      "bars": 42261,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "e77f05943e9d8311de6f608971882b1cfd080a965d1c6c4f185dcc9bf11cccd0"
+      },
+      "noHistoryWrites": true
+    },
+    {
+      "symbol": "TRXUSDT",
+      "status": "OPEN",
+      "launchMs": 1719403200000,
+      "precision": 5,
+      "timeframe": "15m",
+      "first": 1719405900000,
+      "end": 1795478400000,
+      "bars": 84525,
+      "sample": {
+        "count": 10,
+        "stable": true,
+        "continuous": true,
+        "sha": "7a99b159df0285d38cefbd73bce420f72b9785bbaba4d2b4d0445b3817d13e4d"
+      },
+      "noHistoryWrites": true
+    }
+  ],
+  "capacitySnapshot": {
+    "source": "Render CJ_L6_FOREMAN 2026-12-06T01:38:56.782105746Z",
+    "dbBytes": 2538411711,
+    "pendingBinance": 1038144,
+    "olderRemaining": 960,
+    "projectedBytes": 4611536551,
+    "guardBytes": 7000000000,
+    "estimateOnly": true,
+    "refreshBeforeAdmission": true
+  },
+  "constraints": {
+    "noHistoryWrites": true,
+    "noTrading": true,
+    "keepPreviousCohortsImmutable": true,
+    "requireSeparateProtocolAndQueueAdmission": true,
+    "requireFullWindowDoubleRead": true
+  }
+}
