@@ -18,7 +18,9 @@ const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 export const VERSION='CJ_BINANCE_FROZEN_BASELINE_PILOT_V1_20261206';
 const PLAN_BYTES=await readFile(new URL('../../research/binance-15-baseline-campaign-plan-2026-12-06.json',import.meta.url));
 const PLAN=JSON.parse(PLAN_BYTES),PLAN_SHA=sha(PLAN_BYTES);
-const ENGINE_SHA=sha(json(await Promise.all(['streaming-originals.mjs','historical-segmented-pivot-compact.mjs','state-pivot-observer.mjs','historical-segmented-pivots.mjs','historical-integrity-audit.mjs','binance-composite-integration.mjs','binance-library.mjs','binance-baseline-pilot.mjs'].map(async p=>[p,sha(await readFile(new URL(p,import.meta.url)))])))));
+const engineFiles=['streaming-originals.mjs','historical-segmented-pivot-compact.mjs','state-pivot-observer.mjs','historical-segmented-pivots.mjs','historical-integrity-audit.mjs','binance-composite-integration.mjs','binance-library.mjs','binance-baseline-pilot.mjs'];
+const engineDigests=await Promise.all(engineFiles.map(async p=>[p,sha(await readFile(new URL(p,import.meta.url)))]));
+const ENGINE_SHA=sha(json(engineDigests));
 export function campaignCases(){
  const jobs=[PROTOCOL,EXPANSION_PROTOCOL,COHORT3_PROTOCOL].flatMap((protocol,i)=>planArchives(protocol).map(j=>({...j,protocol,cohort:i+1})));
  need(PLAN.sourceExchange==='BINANCE_UM'&&PLAN.cases.length===75&&jobs.length===5925&&jobs.reduce((s,j)=>s+j.bars,0)===4476306,'BASELINE_PLAN_TOTAL');
