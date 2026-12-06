@@ -1,0 +1,36 @@
+name: Bitunix cohort 3 listing and source preflight
+on:
+  push:
+    branches: [dev/bitunix-cohort3-preflight]
+    paths: ['.github/workflows/bitunix-cohort3-preflight.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read official listing metadata and oldest eligible samples
+        run: |
+          cat > cohort3-probe.mjs <<'CJ_PROBE'
+          import {createHash} from 'node:crypto';
+          import {makeBitunixFetchPage} from './backtest/bitunix-adapter.mjs';
+          const symbols=['ATOMUSDT','DOTUSDT','LINKUSDT','LTCUSDT','TRXUSDT'];
+          const steps={'1d':86400000,'4h':14400000,'1h':3600000,'30m':1800000,'15m':900000};
+          const sha=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
+          const start=Date.UTC(2021,10,24),end=Date.UTC(2026,10,24);
+          const fetchImpl=(url,opts)=>fetch(url,{...opts,signal:AbortSignal.timeout(18000)});
+          const meta=async()=>{const url=new URL('https://fapi.bitunix.com/api/v1/futures/market/trading_pairs');url.searchParams.set('symbols',symbols.join(','));const r=await fetchImpl(url);if(!r.ok)throw Error('METADATA_HTTP');const j=await r.json();if(!['0','200'].includes(String(j.code))||!Array.isArray(j.data))throw Error('METADATA_INVALID');return symbols.map(symbol=>{const a=j.data.filter(r=>r.symbol===symbol);if(a.length!==1)throw Error('METADATA_SCOPE '+symbol);const r=a[0];return {symbol,status:r.symbolStatus,launchMs:Number(r.launchTime),precision:Number(r.quotePrecision)};});};
+          const a=await meta(),b=await meta();if(sha(a)!==sha(b))throw Error('METADATA_UNSTABLE');
+          const page=makeBitunixFetchPage({fetchImpl});let total=0,ready=true;
+          for(const c of a){if(c.status!=='OPEN'||!Number.isSafeInteger(c.launchMs)||c.launchMs<Date.UTC(2010,0,1)||c.launchMs>=end||!Number.isInteger(c.precision)||c.precision<0||c.precision>12){ready=false;console.log('CJ_COHORT3_CONTRACT_BLOCKED '+JSON.stringify(c));continue;}
+           for(const [timeframe,step] of Object.entries(steps)){const first=Math.max(start,Math.ceil(c.launchMs/step)*step+3*step),bars=(end-first)/step;total+=bars;const opts={symbol:c.symbol,interval:timeframe,startTime:first,endTime:first+10*step,limit:10};let sample;
+           try{const x=(await page(opts)).sort((p,q)=>p.time-q.time),y=(await page(opts)).sort((p,q)=>p.time-q.time);const continuous=x.length===10&&x.every((v,i)=>v.time===first+i*step&&[v.open,v.high,v.low,v.close,v.volume].every(n=>Number.isFinite(Number(n))));sample={count:x.length,stable:sha(x)===sha(y),continuous,sha:sha(x)};if(!sample.stable||!continuous)ready=false;}catch(e){sample={error:String(e.message).slice(0,150)};ready=false;}
+           console.log('CJ_BITUNIX_COHORT3_PREFLIGHT '+JSON.stringify({...c,timeframe,first,end,bars,sample,noHistoryWrites:true}));}}
+          console.log('CJ_BITUNIX_COHORT3_SUMMARY '+JSON.stringify({readyForAdmissionReview:ready,totalBars:total,metadataSha:sha(a),noHistoryWrites:true,noTrading:true}));
+          CJ_PROBE
+          node cohort3-probe.mjs
