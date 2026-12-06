@@ -29,6 +29,7 @@ export function campaignCases(){
  need(new Set(cases.map(c=>c.symbol+'|'+c.timeframe)).size===75&&new Set(cases.map(c=>c.symbol)).size===15&&cases.reduce((s,c)=>s+c.archives.length,0)===5925,'BASELINE_CASE_UNIQUE');
  return cases;
 }
+export function baselineAdmissionReady(result){return ['COHORT3_COMPLETE','BINANCE_BATCH_COMPLETE'].includes(result?.status)&&result.verifiedArchives===2075&&result.verifiedBars===1597750&&Array.isArray(result.results)&&result.results.length===0&&Array.isArray(result.counts)&&result.counts.length===1&&result.counts[0].status==='VERIFIED'&&result.counts[0].archives===2075&&result.counts[0].bars===1597750;}
 export function pilotCases(){const a=campaignCases();return ['1d','15m'].map(t=>a.find(c=>c.symbol==='BTCUSDT'&&c.timeframe===t));}
 const guard=()=>need(process.memoryUsage().rss<240*1048576,'BASELINE_PAUSED_MEMORY');
 const capacity=async(db,additional=0)=>{const q=await db.query('SELECT pg_database_size(current_database())::bigint AS bytes');need(!storageState(Number(q.rows[0]?.bytes),storageBudget(),additional).warning,'BASELINE_PAUSED_STORAGE');};
