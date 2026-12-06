@@ -1,0 +1,34 @@
+name: Binance 15-token full baseline campaign admission gate
+on:
+  push:
+    branches: [dev/binance-15-baseline-campaign]
+    paths: ['.github/workflows/binance-baseline-campaign.yml','backtest/agents/render/binance-baseline-campaign*.mjs']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: test
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CJ_TEST_POSTGRES_URL: postgres://test:test@localhost:5432/test
+      CJ_ARCHIVE_DISK_BUDGET_BYTES: '10000000000'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+        working-directory: backtest/agents/render
+      - name: Original implementation parity, long streams, compact pivots and Binance regression
+        run: node --test backtest/agents/render/streaming-originals.test.mjs backtest/agents/render/historical-segmented-pivot-compact.test.mjs backtest/agents/render/binance-library.test.mjs backtest/agents/render/binance-cohort3.test.mjs backtest/agents/render/binance-composite-integration.test.mjs backtest/agents/render/level6-expansion-worker.test.mjs
+      - name: Real BTC pilot preservation plus PEPE and ETH campaign readback
+        run: node --expose-gc backtest/agents/render/binance-baseline-campaign-integration.mjs
