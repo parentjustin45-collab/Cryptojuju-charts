@@ -3,6 +3,7 @@
  * No changes to original research cohort, no trading, no automatic promotion.
  */
 import {createHash,randomUUID} from 'node:crypto';
+import {COHORT3_VERSION,COHORT3_TARGET,cohort3Windows,runCohort3Preflight} from './bitunix-cohort3-plan.mjs';
 import {runExpansionPreflight,CANDIDATES,RANGE,OLDER_EXPANSION_RANGE,EXPANSION_LISTING_MS,olderExpansionAllowed} from './level6-expansion-plan.mjs';
 import {VERIFIED_INTERVALS} from '../research-batch.mjs';
 import {fetchHourlyVerifiedWindow} from '../hourly-bitunix-recovery.mjs';
@@ -139,8 +140,10 @@ export function olderExpansionWindows(plan){
  }
  need(jobs.reduce((n,j)=>n+j.bars,0)===OLDER_TARGET,'OLDER_PLAN_COUNT_MISMATCH');return jobs;
 }
-export async function initializeExpansionQueue(db,plan,older=false){
- const protocol=older?OLDER_VERSION:VERSION,jobs=older?olderExpansionWindows(plan):expansionWindows(plan);
+export async function initializeExpansionQueue(db,plan,older=false,cohort3=false){
+ need(!(older&&cohort3),'COHORT3_PROTOCOL_CONFLICT');
+ if(cohort3)need(plan?.admissionReady===true&&plan.projection?.withinGuard===true&&plan.expectedNewBars===COHORT3_TARGET,'COHORT3_ADMISSION');
+ const protocol=cohort3?COHORT3_VERSION:older?OLDER_VERSION:VERSION,jobs=cohort3?cohort3Windows():older?olderExpansionWindows(plan):expansionWindows(plan);
  await initializeHistoricalLibrary(db);
  await db.query("CREATE TABLE IF NOT EXISTS cj_l6_expansion_windows (id char(64) PRIMARY KEY,protocol text NOT NULL,symbol text NOT NULL,timeframe text NOT NULL,start_ms bigint NOT NULL,end_ms bigint NOT NULL,bars integer NOT NULL,priority integer NOT NULL,status text NOT NULL DEFAULT 'PENDING',attempts integer NOT NULL DEFAULT 0,lease_token text,lease_until timestamptz,source_sha256 char(64),inserted_bars integer NOT NULL DEFAULT 0,error text,updated_at timestamptz NOT NULL DEFAULT now())");
  await db.query("INSERT INTO cj_l6_expansion_windows(id,protocol,symbol,timeframe,start_ms,end_ms,bars,priority) SELECT id,$2,symbol,timeframe,\"startMs\",\"endMs\",bars,priority FROM jsonb_to_recordset($1::jsonb) AS j(id text,symbol text,timeframe text,\"startMs\" bigint,\"endMs\" bigint,bars int,priority int) ON CONFLICT(id) DO NOTHING",[JSON.stringify(jobs),protocol]);
@@ -149,13 +152,15 @@ export async function initializeExpansionQueue(db,plan,older=false){
  need(q.rows.length===jobs.length&&q.rows.every(r=>{const j=byId.get(r.id);return j&&r.symbol===j.symbol&&r.timeframe===j.timeframe&&Number(r.start_ms)===j.startMs&&Number(r.end_ms)===j.endMs&&Number(r.bars)===j.bars;}),'PERSISTED_PLAN_MISMATCH');
  return byId;
 }
-export async function runExpansionBatch(db,{limit=3,elapsedBudgetMs=45000,preflight=runExpansionPreflight,fetchWindow=fetchBitunixDataPilot,older=false,canonicalCount=true,preferDogeRepair=process.env.CJ_DOGE_TARGETED_REPAIR_ENABLED==='1',preferDec03Repair=true,fetchPage=makeBitunixFetchPage({fetchImpl:(url,opts)=>fetch(url,{...opts,signal:AbortSignal.timeout(12000),cache:'no-store',credentials:'omit'})})}={}){
+export async function runExpansionBatch(db,{limit=3,elapsedBudgetMs=45000,cohort3=false,preflight=cohort3?runCohort3Preflight:runExpansionPreflight,fetchWindow=fetchBitunixDataPilot,older=false,canonicalCount=true,preferDogeRepair=process.env.CJ_DOGE_TARGETED_REPAIR_ENABLED==='1',preferDec03Repair=true,fetchPage=makeBitunixFetchPage({fetchImpl:(url,opts)=>fetch(url,{...opts,signal:AbortSignal.timeout(12000),cache:'no-store',credentials:'omit'})})}={}){
+ need(!(older&&cohort3),'COHORT3_PROTOCOL_CONFLICT');
+ if(cohort3){preferDogeRepair=false;preferDec03Repair=false;}
  need(Number.isInteger(limit)&&limit>=1&&limit<=6,'INVALID_BATCH');
  if(process.memoryUsage().rss>350*1024*1024)return {status:'PAUSED_MEMORY',noTrading:true};
  const plan=await preflight(db);if(!plan.admissionReady)return {status:'ADMISSION_PAUSED',reason:plan.status,projection:plan.projection,noTrading:true};
- const protocol=older?OLDER_VERSION:VERSION;
+ const protocol=cohort3?COHORT3_VERSION:older?OLDER_VERSION:VERSION;
  if(older&&(!Number.isFinite(plan.projection.projectedBytes)||!Number.isFinite(plan.projection.thresholdBytes)||plan.projection.projectedBytes+OLDER_TARGET*1024>=plan.projection.thresholdBytes))return {status:'OLDER_CAPACITY_REVIEW',noTrading:true};
- const jobs=await initializeExpansionQueue(db,plan,older),launched=Date.now(),results=[];
+ const jobs=await initializeExpansionQueue(db,plan,older,cohort3),launched=Date.now(),results=[];
  const approvedId=preferDec03Repair?DEC03_PROOFS.find(p=>p.older===older)?.id??null:null;
  const eveningId=preferDec03Repair&&older?XRP_15M_OLDER_PROOF.id:null;
  const adaId=preferDec03Repair&&older?ADA_15M_OLDER_PROOF.id:null;
@@ -169,7 +174,7 @@ export async function runExpansionBatch(db,{limit=3,elapsedBudgetMs=45000,prefli
   if(!q.rowCount)break;
   const x=q.rows[0],j=jobs.get(x.id);
   need(j&&j.symbol===x.symbol&&j.timeframe===x.timeframe&&j.startMs===Number(x.start_ms)&&j.endMs===Number(x.end_ms)&&j.bars===Number(x.bars),'LEASE_PLAN_MISMATCH');
-  const key='level6-bitunix|'+j.symbol+'|'+j.timeframe+'|'+j.startMs;
+  const key=(cohort3?'cohort3-bitunix|':'level6-bitunix|')+j.symbol+'|'+j.timeframe+'|'+j.startMs;
   const dogeRepair=preferDogeRepair&&!older&&isApprovedDogeRepair(j);
   const targeted=preferDec03Repair?dec03Proof(j,older):null;
   try{
@@ -178,15 +183,15 @@ export async function runExpansionBatch(db,{limit=3,elapsedBudgetMs=45000,prefli
     const guardedFetch=async opts=>{
      const step=VERIFIED_INTERVALS[j.timeframe];
      need(opts.symbol===j.symbol&&opts.timeframe===j.timeframe&&opts.closedBars===j.bars&&opts.historicalEndExclusiveMs===j.endMs&&j.startMs-opts.anchorBars*step>=Math.ceil(j.launchMs/step)*step,'FETCH_SCOPE');
-     return fetchWindow({...opts,expansionOnly:true,olderExpansionOnly:older});
+     return fetchWindow({...opts,expansionOnly:true,olderExpansionOnly:older,cohort3Only:cohort3});
     };
     const z=await fetchHourlyVerifiedWindow({symbol:j.symbol,timeframe:j.timeframe,closedBars:j.bars,nowMs:Date.now(),historicalEndExclusiveMs:j.endMs,fetchPage,retries:1},{fetchWindow:guardedFetch,allowAnchorChain:dogeRepair||targeted?.anchorChain===true});
     need(z.readback.status==='STABLE_TWO_READS','EXPANSION_SOURCE_'+(z.first?.reason??z.readback.reason));
     if(dogeRepair)need(z.first.provenance.rawSha256===DOGE_REPAIR_SHA,'DOGE_REPAIR_SOURCE_CHANGED');
     if(targeted)need((targeted.anchorBars==null||z.anchorBars===targeted.anchorBars)&&z.first.provenance.rawSha256===targeted.rawSha&&z.first.provenance.derivedSha256===targeted.derivedSha,'DEC03_APPROVED_SOURCE_CHANGED');
-    const v=validateHistoricalSource(z.first,z.readback,{expansionOnly:true,olderExpansionOnly:older});
+    const v=validateHistoricalSource(z.first,z.readback,{expansionOnly:true,olderExpansionOnly:older,cohort3Only:cohort3});
     need(v.symbol===j.symbol&&v.timeframe===j.timeframe&&v.startMs===j.startMs&&v.endMs===j.endMs&&v.rows.length===j.bars,'WINDOW_PROOF_MISMATCH');
-    const saved=await ingestVerifiedHistoricalSource(db,{first:z.first,repeat:z.readback,sourceKey:key,archiveEvidence:true,expansionOnly:true,olderExpansionOnly:older});
+    const saved=await ingestVerifiedHistoricalSource(db,{first:z.first,repeat:z.readback,sourceKey:key,archiveEvidence:true,expansionOnly:true,olderExpansionOnly:older,cohort3Only:cohort3});
     inserted=saved.insertedBars;sha=await readStoredWindow(db,j,key);need(sha,'EXPANSION_RECEIPT_MISSING');
    }
    if(dogeRepair)need(sha===DOGE_REPAIR_SHA,'DOGE_REPAIR_RECEIPT_CHANGED');
