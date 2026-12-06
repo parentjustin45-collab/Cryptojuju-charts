@@ -279,13 +279,38 @@ const trx1hApproved=Object.freeze({
   }
 });
 export const TRX_1H_KEYS=Object.freeze(Object.keys(trx1hApproved));
-export const DEC04_KEYS=Object.freeze([...Object.keys(dec04Approved),...LTC_4H_KEYS,...DEC05_KEYS,...TRX_1H_KEYS]);
+// Two exact LTC 30m proofs from diagnostic 47595213256.
+const ltc30mApproved=Object.freeze({
+  "data/futures/um/monthly/klines/LTCUSDT/30m/LTCUSDT-30m-2022-02.zip": {
+    "bars": 1344,
+    "recovered": 144,
+    "sequence": "383d2a77cbc2d6218d6c541190c8ec1a0967118ec6c58f62e0ac96618ddf49f9",
+    "sources": {
+      "data/futures/um/monthly/klines/LTCUSDT/30m/LTCUSDT-30m-2022-02.zip": "87b0af341aff1a364fe908965f31dcf2967cf773ad6b0e67d38767feeb35b567",
+      "data/futures/um/daily/klines/LTCUSDT/30m/LTCUSDT-30m-2022-02-26.zip": "96b2d2614379c3a95126331377708a6c3200323cbb12bf8d786e0f583d320bf6",
+      "data/futures/um/daily/klines/LTCUSDT/30m/LTCUSDT-30m-2022-02-27.zip": "49efac2850bf8428c85eb55878575b9e96518b7b5808331ba3a481e8191f9c84",
+      "data/futures/um/daily/klines/LTCUSDT/30m/LTCUSDT-30m-2022-02-28.zip": "f360d929c6c1858d6f1fdc7d28648028a7392d28d49be60827bfc49d4454d8f2"
+    }
+  },
+  "data/futures/um/monthly/klines/LTCUSDT/30m/LTCUSDT-30m-2022-04.zip": {
+    "bars": 1440,
+    "recovered": 96,
+    "sequence": "8b22952c4ca9561e950a310644f35fd6347539bea42967898acf7eaad65c23ce",
+    "sources": {
+      "data/futures/um/monthly/klines/LTCUSDT/30m/LTCUSDT-30m-2022-04.zip": "65c25c4959bf1f74971bbd3d16b36790f2b18db4196b42ed640140378dcc249e",
+      "data/futures/um/daily/klines/LTCUSDT/30m/LTCUSDT-30m-2022-04-01.zip": "8172447851573b1a7968c38da59ea4d883d66bc71797218f61f6540597f6e1ea",
+      "data/futures/um/daily/klines/LTCUSDT/30m/LTCUSDT-30m-2022-04-02.zip": "95f465373e083be52733ae92f943610e7e0d59cfbb54baa18e504aa61fff00e3"
+    }
+  }
+});
+export const LTC_30M_KEYS=Object.freeze(Object.keys(ltc30mApproved));
+export const DEC04_KEYS=Object.freeze([...Object.keys(dec04Approved),...LTC_4H_KEYS,...DEC05_KEYS,...TRX_1H_KEYS,...LTC_30M_KEYS]);
 export const DEC04_MERGE_VERSION='CJ_BINANCE_DEC04_COMPOSITE_V1',DEC04_INTEGRATION_VERSION='CJ_BINANCE_DEC04_COMPOSITE_INTEGRATION_V1';
 export function dec04ArchiveProof(j){
- const p=dec04Approved[j?.key]??ltc4hApproved[j?.key]??dec05Approved[j?.key]??trx1hApproved[j?.key];if(!p)return null;
- const match=j.key.match(/^data\/futures\/um\/monthly\/klines\/(LTCUSDT|TRXUSDT)\/(1d|4h|1h)\/\1-\2-(2022-(?:02|04))\.zip$/);
+ const p=dec04Approved[j?.key]??ltc4hApproved[j?.key]??dec05Approved[j?.key]??trx1hApproved[j?.key]??ltc30mApproved[j?.key];if(!p)return null;
+ const match=j.key.match(/^data\/futures\/um\/monthly\/klines\/(LTCUSDT|TRXUSDT)\/(1d|4h|1h|30m)\/\1-\2-(2022-(?:02|04))\.zip$/);
  if(!match||j.symbol!==match[1]||j.timeframe!==match[2])throw Error('DEC04_TARGET_SCOPE');
- const start=Date.parse(match[3]+'-01T00:00:00Z'),end=start+p.bars*({'1d':86400000,'4h':14400000,'1h':3600000}[match[2]]);
+ const start=Date.parse(match[3]+'-01T00:00:00Z'),end=start+p.bars*({'1d':86400000,'4h':14400000,'1h':3600000,'30m':1800000}[match[2]]);
  if(j.startMs!==start||j.endMs!==end||j.archiveStart!==start||j.archiveEnd!==end||j.bars!==p.bars)throw Error('DEC04_TARGET_SCOPE');
  return p;
 }
