@@ -14,6 +14,7 @@ import {initializeSpecialistMemory} from './knowledge.mjs';
 import {initializeArchive,archiveAgentArtifacts,archiveCapacity} from './archive.mjs';
 import {runHistoricalBridgeIfEnabled} from './historical-bridge-scheduler.mjs';
 import {runBinanceBatch,runBinanceExpansionBatch,runBinanceCohort3Batch} from './binance-library.mjs';
+import {runBinanceBaselinePilot} from './binance-baseline-pilot.mjs';
 import {runOlderHistoryBatch} from './older-history-worker.mjs';
 import {runOlderDiagnostic} from './older-history-diagnostic.mjs';
 import {runPepeAnchorRecovery} from './older-pepe-anchor-recovery.mjs';
@@ -375,7 +376,14 @@ export async function main(){
     // Reuse only the now-idle Binance slot. Never start cohort 3 until both older cohorts are verified.
     if(result.status==='BINANCE_BATCH_COMPLETE'&&result.verifiedArchives===2075&&result.verifiedBars===1597750&&result.results.length===0){
       try{console.log('CJ_DEC04_BINANCE_REPAIR '+JSON.stringify(await observePhase('DEC04_BINANCE_REPAIR',()=>runDec04Repair(db))));}catch(e){console.error('CJ_DEC04_BINANCE_REPAIR_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'REPAIR_BLOCKED'));}
-      console.log('CJ_BINANCE_COHORT3 '+JSON.stringify(await runBinanceCohort3Batch(db,opts)));
+      const cohort3=await runBinanceCohort3Batch(db,opts);
+      console.log('CJ_BINANCE_COHORT3 '+JSON.stringify(cohort3));
+      // Approved Dec 6: only BTC Daily then BTC 15m, after collection fully verified.
+      // Reuse existing idle Binance slot and busy gate; no new schedule or paid calls.
+      if(cohort3.status==='BINANCE_BATCH_COMPLETE'&&cohort3.verifiedArchives===2075&&cohort3.verifiedBars===1597750&&cohort3.results.length===0){
+        try{console.log('CJ_BINANCE_BASELINE_PILOT '+JSON.stringify(await observePhase('BINANCE_BASELINE_PILOT',()=>runBinanceBaselinePilot(db,{approvedPilot:true}))));}
+        catch(e){console.error('CJ_BINANCE_BASELINE_PILOT_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'BASELINE_PILOT_BLOCKED'));}
+      }
     }
     return result;
   };
