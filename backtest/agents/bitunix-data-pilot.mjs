@@ -11,6 +11,7 @@ import {normalizeBitunixOpenEnvelope} from '../ohlc-bitunix-open-envelope.mjs';
 import {auditData} from './roles/01-bitunix-data.mjs';
 import {VERIFIED_INTERVALS} from './research-batch.mjs';
 import {FIVE_CRYPTO_SYMBOLS,FIVE_TIMEFRAMES} from './render/five-by-five.mjs';
+import {cohort3Allowed} from './render/bitunix-cohort3-plan.mjs';
 import {CANDIDATES,RANGE,olderExpansionAllowed,EXPANSION_LISTING_MS} from './render/level6-expansion-plan.mjs';
 
 export const PILOT_SYMBOLS=Object.freeze(['BTCUSDT','ETHUSDT','SOLUSDT']);
@@ -43,11 +44,13 @@ export async function fetchBitunixDataPilot({
   symbol='BTCUSDT',timeframe='15m',closedBars=96,
   nowMs=Date.now(),historicalEndExclusiveMs=null,
   anchorBars=3,pageBars=150,
-  fetchPage=makeBitunixFetchPage(),retries=2,expansionOnly=false,olderExpansionOnly=false
+  fetchPage=makeBitunixFetchPage(),retries=2,expansionOnly=false,olderExpansionOnly=false,cohort3Only=false
 }={}) {
   const step=VERIFIED_INTERVALS[timeframe],start=historicalEndExclusiveMs-closedBars*step;
   const expansion=expansionOnly===true&&(olderExpansionOnly===true?(olderExpansionAllowed(symbol,timeframe,start,historicalEndExclusiveMs)&&start-anchorBars*step>=Math.ceil(EXPANSION_LISTING_MS/step)*step):(CANDIDATES.includes(symbol)&&FIVE_TIMEFRAMES.includes(timeframe)&&Number.isSafeInteger(historicalEndExclusiveMs)&&historicalEndExclusiveMs<=RANGE.endMs&&start>=RANGE.startMs));
-  const expanded=(FIVE_CRYPTO_SYMBOLS.includes(symbol)&&FIVE_TIMEFRAMES.includes(timeframe))||expansion;
+  const c3=expansionOnly===true&&olderExpansionOnly===false&&cohort3Only===true&&cohort3Allowed(symbol,timeframe,start,historicalEndExclusiveMs,anchorBars);
+  if(cohort3Only&&!c3)throw Error('COHORT3_FETCH_SCOPE');
+  const expanded=(FIVE_CRYPTO_SYMBOLS.includes(symbol)&&FIVE_TIMEFRAMES.includes(timeframe))||expansion||c3;
   const intraday=expanded||(PILOT_SYMBOLS.includes(symbol)&&PILOT_TIMEFRAMES.includes(timeframe))
     ||(PILOT_TIMEFRAMES.includes(timeframe)&&DAILY_INTRADAY_RESEARCH_SYMBOLS.includes(symbol));
   const daily=timeframe==='1d'&&DAILY_RESEARCH_SYMBOLS.includes(symbol);
