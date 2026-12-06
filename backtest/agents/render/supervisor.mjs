@@ -39,6 +39,8 @@ import {runSegmentMissionTick,missionSlot} from './historical-segmented-missions
 import {isFiveByFive} from './five-by-five.mjs';
 import {runExpansionPreflight} from './level6-expansion-plan.mjs';
 import {runExpansionBatch} from './level6-expansion-worker.mjs';
+// Reuse only existing regular collection slots. The third cohort's preflight fails closed until cohort 2 is complete.
+const runRegularExpansion=(db,opts={})=>runExpansionBatch(db,{...opts,cohort3:process.env.CJ_BITUNIX_COHORT3_ENABLED==='1'});
 import {runCrossExchangePilot} from './level6-cross-exchange.mjs';
 import {runAdvancedPilot} from './level6-advanced-pilot.mjs';
 import {runThresholdPilot} from './level6-threshold-pilot.mjs';
@@ -478,7 +480,7 @@ export async function main(){
         catch(e){console.error('CJ_L6_PREFLIGHT_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'PREFLIGHT_BLOCKED'));}
       }
       if(process.env.CJ_L6_EXPANSION_ENABLED==='1'&&r.completed.length===0&&[39,49].includes(new Date().getUTCMinutes())){
-        try{console.log('CJ_L6_EXPANSION '+JSON.stringify(await observePhase('BITUNIX_IMPORT',()=>runExpansionBatch(db,{canonicalCount:false}))));}
+        try{console.log('CJ_L6_EXPANSION '+JSON.stringify(await observePhase('BITUNIX_IMPORT',()=>runRegularExpansion(db,{canonicalCount:false}))));}
         catch(e){console.error('CJ_L6_EXPANSION_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'EXPANSION_BLOCKED'));}
       }
       if(process.env.CJ_L6_CROSS_EXCHANGE_ENABLED==='1'&&r.completed.length===0&&new Date().getUTCMinutes()===45){
@@ -691,7 +693,7 @@ export async function main(){
   }
   if(process.env.CJ_L6_EXPANSION_ENABLED==='1'&&!busy&&![9,10,11,12,13,21,22,23,24,25,26].includes(new Date().getUTCMinutes())){
     busy=true;
-    try{console.log('CJ_L6_EXPANSION_BOOTSTRAP '+JSON.stringify(await observePhase('BITUNIX_IMPORT',()=>runExpansionBatch(db,{limit:3}))));}
+    try{console.log('CJ_L6_EXPANSION_BOOTSTRAP '+JSON.stringify(await observePhase('BITUNIX_IMPORT',()=>runRegularExpansion(db,{limit:3}))));}
     catch(e){console.error('CJ_L6_EXPANSION_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'EXPANSION_BLOCKED'));}
     finally{busy=false;}
   }
