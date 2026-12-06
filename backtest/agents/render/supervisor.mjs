@@ -14,7 +14,7 @@ import {initializeSpecialistMemory} from './knowledge.mjs';
 import {initializeArchive,archiveAgentArtifacts,archiveCapacity} from './archive.mjs';
 import {runHistoricalBridgeIfEnabled} from './historical-bridge-scheduler.mjs';
 import {runBinanceBatch,runBinanceExpansionBatch,runBinanceCohort3Batch} from './binance-library.mjs';
-import {runBinanceBaselinePilot,baselineAdmissionReady} from './binance-baseline-pilot.mjs';
+import {runBinanceBaselineCampaign,baselineAdmissionReady} from './binance-baseline-campaign.mjs';
 import {runOlderHistoryBatch} from './older-history-worker.mjs';
 import {runOlderDiagnostic} from './older-history-diagnostic.mjs';
 import {runPepeAnchorRecovery} from './older-pepe-anchor-recovery.mjs';
@@ -378,11 +378,11 @@ export async function main(){
       try{console.log('CJ_DEC04_BINANCE_REPAIR '+JSON.stringify(await observePhase('DEC04_BINANCE_REPAIR',()=>runDec04Repair(db))));}catch(e){console.error('CJ_DEC04_BINANCE_REPAIR_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'REPAIR_BLOCKED'));}
       const cohort3=await runBinanceCohort3Batch(db,opts);
       console.log('CJ_BINANCE_COHORT3 '+JSON.stringify(cohort3));
-      // Approved Dec 6: only BTC Daily then BTC 15m, after collection fully verified.
+      // Approved Dec 6: remaining 73 frozen baseline pairs, after exact pilot receipts verified.
       // Reuse existing idle Binance slot and busy gate; no new schedule or paid calls.
       if(baselineAdmissionReady(cohort3)){
-        try{console.log('CJ_BINANCE_BASELINE_PILOT '+JSON.stringify(await observePhase('BINANCE_BASELINE_PILOT',()=>runBinanceBaselinePilot(db,{approvedPilot:true}))));}
-        catch(e){console.error('CJ_BINANCE_BASELINE_PILOT_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'BASELINE_PILOT_BLOCKED'));}
+        try{console.log('CJ_BINANCE_BASELINE_CAMPAIGN '+JSON.stringify(await observePhase('BINANCE_BASELINE_CAMPAIGN',()=>runBinanceBaselineCampaign(db,{approvedCampaign:true}))));}
+        catch(e){console.error('CJ_BINANCE_BASELINE_CAMPAIGN_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'BASELINE_CAMPAIGN_BLOCKED'));}
       }
     }
     return result;
