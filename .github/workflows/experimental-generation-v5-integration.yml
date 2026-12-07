@@ -1,0 +1,21 @@
+name: Experimental V5 isolated integration
+on:
+  push:
+    branches:
+      - research/experimental-generation-v5-2026-12-07
+    paths:
+      - 'backtest/agents/render/experimental-generation-v5*'
+      - '.github/workflows/experimental-generation-v5-integration.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node backtest/agents/render/experimental-generation-v5.test.mjs
+      - run: node backtest/agents/render/experimental-generation-v5.integration.test.mjs
