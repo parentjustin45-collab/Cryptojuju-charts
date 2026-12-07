@@ -362,7 +362,8 @@ export async function runDueCycle(db,now=new Date(),{
   return {slot,completed};
 }
 
-export async function main(){
+export async function main({afterBaselineComplete=null}={}){
+  if(afterBaselineComplete!==null&&typeof afterBaselineComplete!=='function')throw Error('INVALID_BASELINE_CALLBACK');
   if(process.env.CJ_AGENT_RUNTIME_ENABLED!=='1')
     throw Error('Set CJ_AGENT_RUNTIME_ENABLED=1 only after deployment approval');
   const allowedIds=parseAllowedSpecialists(process.env.CJ_AGENT_ALLOWED_IDS);
@@ -381,7 +382,8 @@ export async function main(){
       // Approved Dec 6: remaining 73 frozen baseline pairs, after exact pilot receipts verified.
       // Reuse existing idle Binance slot and busy gate; no new schedule or paid calls.
       if(baselineAdmissionReady(cohort3)){
-        try{console.log('CJ_BINANCE_BASELINE_CAMPAIGN '+JSON.stringify(await observePhase('BINANCE_BASELINE_CAMPAIGN',()=>runBinanceBaselineCampaign(db,{approvedCampaign:true}))));}
+        try{const baseline=await observePhase('BINANCE_BASELINE_CAMPAIGN',()=>runBinanceBaselineCampaign(db,{approvedCampaign:true}));console.log('CJ_BINANCE_BASELINE_CAMPAIGN '+JSON.stringify(baseline));
+          if(afterBaselineComplete&&baseline.status==='BINANCE_BASELINE_CAMPAIGN_COMPLETE'&&baseline.completedPairs===75&&baseline.completedConfigurations===375)await observePhase('BINANCE_CANDIDATE_CAMPAIGN',()=>afterBaselineComplete(db));}
         catch(e){console.error('CJ_BINANCE_BASELINE_CAMPAIGN_ERROR '+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'BASELINE_CAMPAIGN_BLOCKED'));}
       }
     }
