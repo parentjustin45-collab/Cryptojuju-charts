@@ -1,0 +1,32 @@
+name: CJI pilot validation
+on:
+  push:
+    branches: [dev/cji-v0.1]
+    paths: ['.github/workflows/cji-pilot-validation.yml']
+permissions:
+  contents: read
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Offline fixture test
+        run: python3 intelligence/collector.py --self-test
+      - name: Live collection twice, temporary database only
+        run: |
+          set -eu
+          DB="$RUNNER_TEMP/cji-pilot.sqlite"
+          python3 intelligence/collector.py --db "$DB"
+          python3 intelligence/collector.py --db "$DB"
+          python3 - "$DB" <<'PY'
+          import sqlite3, sys
+          with sqlite3.connect(sys.argv[1]) as db:
+              rows = db.execute("SELECT source, COUNT(*), COUNT(published_utc) FROM events GROUP BY source").fetchall()
+              print("Source counts and valid publication dates:", rows)
+              assert {r[0] for r in rows} == {"fed", "boc"}
+              assert all(r[1] > 0 and r[2] > 0 for r in rows)
+              assert db.execute("SELECT COUNT(*) FROM (SELECT source,url FROM events GROUP BY source,url HAVING COUNT(*) > 1)").fetchone()[0] == 0
+          PY
