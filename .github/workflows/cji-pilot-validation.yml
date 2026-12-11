@@ -7,26 +7,46 @@ permissions:
   contents: read
 jobs:
   pilot:
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [fed, boc]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Offline fixture test
+      - name: Offline fixture tests
         run: python3 intelligence/collector.py --self-test
-      - name: Live collection twice, temporary database only
+      - name: Live collection and exact replay
+        env:
+          SOURCE: ${{ matrix.source }}
         run: |
-          set -eu
-          DB="$RUNNER_TEMP/cji-pilot.sqlite"
-          python3 intelligence/collector.py --db "$DB"
-          python3 intelligence/collector.py --db "$DB"
-          python3 - "$DB" <<'PY'
-          import sqlite3, sys
-          with sqlite3.connect(sys.argv[1]) as db:
-              rows = db.execute("SELECT source, COUNT(*), COUNT(published_utc) FROM events GROUP BY source").fetchall()
-              print("Source counts and valid publication dates:", rows)
-              assert {r[0] for r in rows} == {"fed", "boc"}
-              assert all(r[1] > 0 and r[2] > 0 for r in rows)
-              assert db.execute("SELECT COUNT(*) FROM (SELECT source,url FROM events GROUP BY source,url HAVING COUNT(*) > 1)").fetchone()[0] == 0
+          python3 - <<'PY'
+          import os, sys, sqlite3
+          from urllib.request import Request, urlopen
+          sys.path.insert(0, "intelligence")
+          import collector as c
+          source = os.environ["SOURCE"]
+          with urlopen(Request(c.SOURCES[source], headers={"User-Agent": "CryptoJujuIntelligence/0.1 (pilot validation)"}), timeout=20) as response:
+              payload = response.read(c.LIMIT + 1)
+          db = c.connect(os.path.join(os.environ["RUNNER_TEMP"], "cji-pilot.sqlite"))
+          ingest = (lambda p,t: c.ingest_valet(db,p,t)) if source == "boc" else (lambda p,t: c.ingest(db,source,p,t))
+          first = ingest(payload,c.now())
+          second = ingest(payload,c.now())
+          print(f"{source}: first valid={first[0]}, inserted={first[1]}; exact replay valid={second[0]}, inserted={second[1]}", flush=True)
+          assert first[1] > 0 and second == (first[0],0)
+          if source == "fed":
+              count, dates = db.execute("SELECT COUNT(*),COUNT(published_utc) FROM events").fetchone()
+          else:
+              count, dates = db.execute("SELECT COUNT(*),COUNT(observation_date) FROM observations").fetchone()
+          print(f"{source}: persisted={count}; dates={dates}", flush=True)
+          assert count == first[1] and dates == count
+          # Second independent request: may legitimately return newly published data.
+          seen, added = c.collect(db, source)
+          print(f"{source}: second live request valid={seen}, inserted={added}, duplicates={seen-added}", flush=True)
+          assert seen > 0
+          assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+          db.close()
           PY
