@@ -1,0 +1,22 @@
+name: CJI Render telemetry validation
+on:
+  push:
+    branches: [dev/cji-v0.1]
+    paths: ['.github/workflows/cji-render-telemetry-validation.yml','intelligence/render_telemetry.py','intelligence/test_render_telemetry.py','intelligence/telemetry_bridge.py','intelligence/admission.py']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'psycopg[binary]==3.2.9'
+      - run: python intelligence/test_render_telemetry.py
+      - run: python intelligence/test_telemetry_bridge.py
+      - run: python intelligence/test_admission.py
