@@ -34,14 +34,14 @@ def provision(conn, expected, passwords, apply=False):
                 # Detect effective table grants outside CJI, including PUBLIC grants.
                 outside=conn.execute("""SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
                   WHERE n.nspname NOT IN ('cji','pg_catalog','information_schema')
-                    AND n.nspname NOT LIKE 'pg_%' AND c.relkind IN ('r','p','v','m','f','S')
+                    AND left(n.nspname,3) <> 'pg_' AND c.relkind IN ('r','p','v','m','f','S')
                     AND has_schema_privilege(%s,n.oid,'USAGE')
                     AND CASE WHEN c.relkind='S' THEN has_sequence_privilege(%s,c.oid,'USAGE,SELECT,UPDATE')
                         ELSE has_table_privilege(%s,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
                          OR has_any_column_privilege(%s,c.oid,'SELECT,INSERT,UPDATE,REFERENCES') END""",(role,role,role,role)).fetchone()[0]
                 if outside:
                     raise RuntimeError("Effective non-CJI data privileges detected")
-                if conn.execute("""SELECT count(*) FROM pg_namespace WHERE nspname NOT LIKE 'pg_%'
+                if conn.execute("""SELECT count(*) FROM pg_namespace WHERE left(nspname,3) <> 'pg_'
                   AND nspname NOT IN ('information_schema','cji') AND has_schema_privilege(%s,oid,'CREATE')""",(role,)).fetchone()[0]:
                     raise RuntimeError("Effective non-CJI schema creation privilege detected")
             if not apply:
