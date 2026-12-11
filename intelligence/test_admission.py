@@ -1,4 +1,6 @@
 import unittest
+from unittest.mock import patch
+from collect_once import main as collect_main
 import tempfile
 import json
 from datetime import datetime, timezone, timedelta
@@ -40,6 +42,15 @@ class AdmissionTests(unittest.TestCase):
             self.assertEqual(decide(v,NOW),"UNKNOWN_TELEMETRY")
         x=sample();del x["db_cpu_ratio"]
         self.assertEqual(decide(x,NOW),"UNKNOWN_TELEMETRY")
+    def test_production_deferred_before_db_connection(self):
+        with patch("sys.argv",["collect_once","--expected-database","cryptojuju_tv_momentum_pilot_db","--source","fed","--approved-manual-run"]), patch("collect_once.check_file",return_value="RESOURCE_PRESSURE"), patch("collect_once.connect_runtime") as connect:
+            self.assertEqual(collect_main(),75)
+            connect.assert_not_called()
+    def test_production_rejects_multi_source(self):
+        with patch("sys.argv",["collect_once","--expected-database","cryptojuju_tv_momentum_pilot_db","--source","all","--approved-manual-run"]), patch("collect_once.connect_runtime") as connect:
+            with self.assertRaises(SystemExit):
+                collect_main()
+            connect.assert_not_called()
     def test_file(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"snapshot.json"
